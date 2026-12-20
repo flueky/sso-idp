@@ -1,0 +1,63 @@
+# Project Cairn 日志
+
+本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
+
+## 2026-12-20 · 完成 P0 分步实施计划（待评审）
+
+- 设计文档实施细化至 v0.2：`pg` + 参数化 SQL、主表 `organization_id` 预留、`/account` 独立门户会话、JWT Access Token 携带 `sid` 并由 UserInfo 校验。
+- 实施计划见 `docs/superpowers/plans/2026-12-20-sso-idp-p0.md`（19 个 TDD 任务）；待用户评审并选择执行方式后进入实现。
+
+## 2026-12-20 · 设计文档获批，确认两项需求调整
+
+- `docs/superpowers/specs/2026-12-20-sso-idp-design.md` 获批；客户端 secret 改为受主密钥保护的密文存储，P0 单 active secret，双 secret 过渡移至 P1。
+- 需求文档升至 v1.1 并追加修订说明；下一步按设计编写 P0 分步实施计划。
+- 详见 `docs/需求文档.md`、`cairn/requirements.md`、`cairn/ROADMAP.md`。
+
+## 2026-12-20 · 选定方案 A 并形成 P0 设计初稿
+
+- 选定 `oidc-provider` + 模块化单体；设计文档见 `docs/superpowers/specs/2026-12-20-sso-idp-design.md`（待评审）。
+- 构建者检查仅提出两项需确认的需求调整：客户端 secret 密文存储、P0 单 active secret（双 secret 过渡推迟 P1）。
+- 决策理由与方案对比见设计文档第 4、5、16 节。
+
+## 2026-12-20 · 需求基线 v1.0 确认
+
+- 确认管理员模型、令牌/会话默认值、平台与业务职责边界、容量与合规基线；需求文档定稿为 v1.0（P0 范围）。
+- P0 默认：仅超级管理员、邮箱登录、RS256 JWT、单实例容器部署；P1/P2 细化项后续再立项。
+- 详见 `cairn/requirements.md` 与 `docs/需求文档.md` 第 13 节。
+
+## 2026-12-20 · 确认技术栈与 P0 部署形态
+
+- P0 采用 TypeScript / Node.js + PostgreSQL，容器化单实例部署，不要求多实例高可用；关键状态全部持久化。
+- 详见 `cairn/requirements.md`。
+
+## 2026-12-20 · 确认 P0 不接 SMTP
+
+- P0 平台不发送邮件；邀请激活与密码重置由管理员生成一次性链接并转交；SMTP、邮箱验证与自助找回列入 P1。
+- 详见 `cairn/requirements.md`。
+
+## 2026-12-20 · 确认用户仅由管理员创建或邀请
+
+- P0 不开放自助注册，用户由管理员创建或邀请并通过一次性激活设置密码；自助注册与邮箱域名限制列入 P1 评估。
+- 详见 `cairn/requirements.md`。
+
+## 2026-12-20 · 确认单组织多应用
+
+- P0 按“单组织、多应用”设计，不做多租户隔离，数据模型预留组织维度，多租户列入 P2。
+- 详见 `cairn/requirements.md`。
+
+## 2026-12-20 · 确认 P0 受控上线定位
+
+- P0 按受控上线收敛：密码登录、标准 OIDC、基础管理与审计；MFA、refresh token、RP-Initiated Logout 留在 P1。
+- 详见 `cairn/requirements.md`。
+
+## 2026-12-20 · 明确通用 IdP 边界并清理旧挡板
+
+- 确认平台独立于具体业务；Agent Web Server / Client 是首个计划接入的业务，但不进入平台设计、首期范围与验收。
+- 移除旧挡板的 Agent 绑定与 `/sso/userinfo` 兼容内容：`src/` 由用户删除，清理 `package.json`、`.env`，重写 `README.md`。
+- 修正 `docs/需求文档.md` 中的旧实现表述与 P0 说明；结论见 `cairn/requirements.md`。
+
+## 2026-12-20 · 初始化 Project Cairn
+
+- 初始化 Project Cairn 结构。
+- 历史迁移模式：`start_fresh`。
+- 详见 `AGENTS.md` 和 `.cairn/config.yaml`。

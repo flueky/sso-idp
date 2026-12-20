@@ -1,0 +1,16 @@
+# sso-idp 路线图
+
+**当前重点**：评审 P0 分步实施计划并选择执行方式，随后进入实现阶段。
+
+## 里程碑
+
+- [x] 需求评审：确认 `docs/需求文档.md` 立项决策，形成需求基线（v1.1，2026-12-20）
+- [x] 技术设计：完成架构方案选择与设计评审，设计文档获批（2026-12-20）
+- [ ] 实施计划：完成 P0 分步实施计划并评审
+- [ ] P0 首期 MVP：用户目录、密码登录与限速、平台会话、分组、应用/客户端管理、应用访问授权、OIDC Discovery/Authorize/Token/UserInfo/JWKS、Authorization Code + PKCE、管理控制台、审计日志、签名密钥、持久化与备份
+- [ ] P1：MFA（TOTP + 恢复码）、SMTP 邮件发送与邮箱验证、自助密码找回、refresh token 与轮换、令牌撤销/自省、RP-Initiated Logout、授权同意页、设备授权、client_credentials、应用管理员/审计员委派、管理 REST API、品牌与多语言、指标监控
+- [ ] P2：WebAuthn/Passkey、多租户、SAML 2.0、SCIM 2.0、LDAP/AD 同步、上游身份源联邦、Webhook、HSM/KMS、高可用
+
+## 开放问题
+
+需求层面的开放问题已收敛；架构方案与设计细节在技术设计评审中确认。

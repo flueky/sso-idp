@@ -1,0 +1,13 @@
+version: 0.1
+project:
+  name: "sso-idp"
+  summary: "通用身份提供方（IdP）与单点登录平台，参考 Okta 核心能力，独立部署，面向多个业务系统提供统一的 OIDC / OAuth 2.0 登录与身份认证接入能力。"
+cairn:
+  knowledge_dir: "cairn"
+  skill_spec_date: "2026-11-10"
+  git_policy: "track"
+  language: "zh"
+graduation:
+  provider: "none"
+history:
+  migration_mode: "start_fresh"
