@@ -160,7 +160,8 @@ describe('signing keys service', () => {
     await expect(
       getProviderJwks(pool, encryptionKey, new Date('2026-12-20T01:00:00Z')),
     ).resolves.toMatchObject({ keys: [{ kid: next.kid }, { kid: first.kid }] });
-    const provider = await getProviderJwks(pool, encryptionKey);
+    const withinRetention = new Date('2026-12-20T01:00:00Z');
+    const provider = await getProviderJwks(pool, encryptionKey, withinRetention);
     expect(provider.keys).toHaveLength(2);
     for (const jwk of provider.keys) {
       expect(jwk).toMatchObject({ kty: 'RSA', alg: 'RS256', use: 'sig' });

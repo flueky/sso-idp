@@ -2,6 +2,11 @@
 
 本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
 
+## 2026-12-20 · 修复 Task 4 审阅问题：签名密钥测试移除真实时钟依赖
+
+- `tests/integration/signing-keys.test.ts` 的 `getProviderJwks` 断言改为显式传入固定时间 `2026-12-20T01:00:00Z`，避免退役密钥 `not_after` 固定值导致的时间炸弹；9/9 测试、`typecheck`、`lint` 通过。
+- 详见 `.superpowers/sdd/2026-12-20-sso-idp-p0/task-4-report.md`。
+
 ## 2026-12-20 · 完成 P0 Task 4：签名密钥生命周期与 JWKS
 
 - 新增 `src/modules/keys/service.ts`：`ensureInitialSigningKey`（幂等创建 active RS256 密钥）、`assertActiveSigningKey`、`createNextSigningKey`（已有 next 先撤销）、`activatePendingSigningKey`（按 `signingKeyRetentionSeconds` 设置 retired 的 `not_after`）、`listSigningKeys`、`getPublicJwks`、`getProviderJwks`。
