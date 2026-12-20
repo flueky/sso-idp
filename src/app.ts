@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
+import type { Pool } from 'pg';
 import type { AppConfig } from './config.js';
+import { checkDatabaseReady } from './db/pool.js';
 
 export interface BuildAppOptions {
   config: AppConfig;
+  pool?: Pool;
   readiness?: () => Promise<void>;
 }
 
@@ -29,7 +32,8 @@ const REDACT_PATHS = [
 ];
 
 export async function buildApp(options: BuildAppOptions): Promise<FastifyInstance> {
-  const { config, readiness } = options;
+  const { config, pool, readiness } = options;
+  const readinessCheck = readiness ?? (pool ? () => checkDatabaseReady(pool) : undefined);
 
   const app = Fastify({
     logger: {
@@ -68,11 +72,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     return { status: 'ok' };
   });
 
-  if (readiness) {
+  if (readinessCheck) {
     app.get('/health/ready', async (request, reply) => {
       reply.header('cache-control', 'no-store');
       try {
-        await readiness();
+        await readinessCheck();
         return { status: 'ok' };
       } catch (error) {
         request.log.warn({ err: error }, 'readiness check failed');

@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
+import { checkDatabaseReady, createPool } from './db/pool.js';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
 
@@ -10,7 +11,16 @@ async function main(): Promise<void> {
   }
 
   const config = loadConfig(process.env);
-  const app = await buildApp({ config });
+  const pool = createPool(config.databaseUrl);
+
+  let app: Awaited<ReturnType<typeof buildApp>>;
+  try {
+    await checkDatabaseReady(pool);
+    app = await buildApp({ config, pool });
+  } catch (error) {
+    await pool.end().catch(() => undefined);
+    throw error;
+  }
 
   if (config.allowInsecureHttp) {
     app.log.warn(
@@ -31,10 +41,12 @@ async function main(): Promise<void> {
     forceExit.unref();
     try {
       await app.close();
+      await pool.end();
       clearTimeout(forceExit);
       process.exit(0);
     } catch (error) {
       app.log.error({ err: error }, 'graceful shutdown failed');
+      await pool.end().catch(() => undefined);
       clearTimeout(forceExit);
       process.exit(1);
     }

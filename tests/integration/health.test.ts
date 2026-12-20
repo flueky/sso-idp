@@ -1,7 +1,10 @@
 import type { FastifyInstance } from 'fastify';
-import { afterEach, describe, expect, it } from 'vitest';
+import type { Pool } from 'pg';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../../src/app.js';
 import { loadConfig } from '../../src/config.js';
+import { checkDatabaseReady } from '../../src/db/pool.js';
+import { createTestPool } from '../helpers/db.js';
 import { validEnv } from '../helpers/env.js';
 
 const openApps: FastifyInstance[] = [];
@@ -69,5 +72,51 @@ describe('health endpoints', () => {
       headers: { 'x-request-id': 'req-123' },
     });
     expect(forwarded.headers['x-request-id']).toBe('req-123');
+  });
+});
+
+describe('database readiness', () => {
+  let pool: Pool;
+
+  beforeAll(async () => {
+    pool = await createTestPool();
+  });
+
+  afterAll(async () => {
+    await pool.end();
+  });
+
+  it('GET /health/ready returns 200 after migrations when built with the database pool', async () => {
+    const app = await makeApp({ config: loadConfig(validEnv()), pool });
+    const res = await app.inject({ method: 'GET', url: '/health/ready' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ status: 'ok' });
+  });
+
+  it('GET /health/ready returns 503 when the database query fails', async () => {
+    const failingPool = {
+      query: async () => {
+        throw new Error('connection refused');
+      },
+    } as unknown as Pool;
+    const app = await makeApp({ config: loadConfig(validEnv()), pool: failingPool });
+    const res = await app.inject({ method: 'GET', url: '/health/ready' });
+    expect(res.statusCode).toBe(503);
+    expect(res.json()).toEqual({ status: 'unavailable' });
+    expect(res.body).not.toContain('connection refused');
+  });
+
+  it('checkDatabaseReady rejects when schema_migrations has no rows', async () => {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        'CREATE TEMP TABLE schema_migrations (version text PRIMARY KEY) ON COMMIT DROP',
+      );
+      await expect(checkDatabaseReady(client)).rejects.toThrow(/migrations/);
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
   });
 });

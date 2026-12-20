@@ -2,6 +2,12 @@
 
 本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
 
+## 2026-12-20 · 完成 P0 Task 2：数据库迁移、连接池、系统设置与就绪检查
+
+- 新增 `compose.test.yaml`（PostgreSQL 16-alpine 测试库 5433）、`migrations/0001_init.sql`（设计 §8 全表/约束/部分唯一索引、`organization_id`、`login_failures`、默认系统设置）、`src/db/pool.ts`（`Db`/`createPool`/`withTransaction`/`checkDatabaseReady`）、`src/db/migrate.ts`（advisory lock + `schema_migrations`）与 `src/modules/settings/service.ts`（`SecuritySettings`/`DEFAULT_SETTINGS`/`getSettings`/`updateSettings`）。
+- `buildApp` 支持传入 `pool` 自动注册数据库 `/health/ready`；`server.ts` 启动校验迁移并关闭连接池；`vitest.config.ts` 串行执行测试文件避免共享测试库竞争。
+- 31/31 测试通过（含 21 项新增/更新的数据库集成测试），`npm run typecheck`、`npm run lint`、`npm run build` 通过；详见 `.superpowers/sdd/2026-12-20-sso-idp-p0/task-2-report.md`。
+
 ## 2026-12-20 · 完成 P0 Task 1：工程基础、配置与存活检查
 
 - 搭建 TypeScript ESM 工程（依赖精确锁定、Vitest、ESLint、tsconfig），实现 `src/config.ts` 环境变量校验、`src/app.ts` Fastify 应用与 `/health/live`、可选 `/health/ready`、`src/server.ts` 启动与优雅关闭。
