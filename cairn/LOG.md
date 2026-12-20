@@ -2,6 +2,14 @@
 
 本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
 
+## 2026-12-21 · 完成 P0 Task 7：管理员初始化、管理员认证与会话
+
+- 新增 `src/modules/admins/service.ts`：`AdminUser`、`bootstrapFirstAdmin`（已有任意管理员抛 `AdminAlreadyInitializedError`，24h 激活令牌）、`createAdminUser`/`listAdmins`、激活与 1h 密码重置令牌（策略先校验、一次性消费）、`changeAdminPassword`、`authenticateAdmin`（复用 IP 限速/锁定/禁用规则，写 `admin.login`）、`setAdminDisabled`（最后 active 超管抛 `LastAdminError`）。
+- 新增 `src/modules/admins/sessions.ts`：32 字节 base64url 令牌仅存 SHA-256；空闲 1800s/绝对 28800s（边界视为过期）；校验管理员 active 且未锁定并推进 `last_seen_at`；单会话与批量撤销（可保留当前会话）写 `admin.session.revoked`；改密/重置/禁用同事务撤销全部会话。
+- 新增 `src/cli/admin-init.ts` 与 `npm run admin:init`：加载配置→迁移→确保签名密钥→创建首个待激活管理员并打印 `${issuer}/admin/activate/${token}` 与过期时间；失败退出码 1（CLI 成功/重复已冒烟验证）。
+- 审计事件：`admin.created/activated/login/disabled/enabled/password_reset_issued/password_reset/password_changed/session.revoked`，仅白名单元数据，不写密码/原始令牌/哈希。
+- 新增 23 项集成测试（`admins.test.ts` 16、`admin-sessions.test.ts` 7）；完整 134/134 测试、`npm run typecheck`、`npm run lint`、`npm run build` 通过；详见 `.superpowers/sdd/2026-12-20-sso-idp-p0/task-7-report.md`。
+
 ## 2026-12-21 · 修复 Task 6 审阅问题：并发状态校验、等时校验与过期重锁
 
 - `authenticateUser` 成功路径在事务内 `SELECT ... FOR UPDATE` 重读用户，并发禁用返回 `disabled`、并发锁定返回 `locked`（不写 `last_login_at`/不覆盖锁定），错误密码路径对并发锁定同样返回 `locked` 且不延长锁定。
