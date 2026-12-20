@@ -2,6 +2,12 @@
 
 本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
 
+## 2026-12-20 · 完成 P0 Task 4：签名密钥生命周期与 JWKS
+
+- 新增 `src/modules/keys/service.ts`：`ensureInitialSigningKey`（幂等创建 active RS256 密钥）、`assertActiveSigningKey`、`createNextSigningKey`（已有 next 先撤销）、`activatePendingSigningKey`（按 `signingKeyRetentionSeconds` 设置 retired 的 `not_after`）、`listSigningKeys`、`getPublicJwks`、`getProviderJwks`。
+- 私钥用 `encryptSecret` 加密存 `private_key_ciphertext`；公钥 JWK 仅含 `kid/kty/n/e/alg/use`，provider JWK active 排第一并附带过期退役密钥，`not_after` 之后不再发布。
+- 新增 9 项集成测试，完整 79/79 测试通过，`npm run typecheck`、`npm run lint` 通过；详见 `.superpowers/sdd/2026-12-20-sso-idp-p0/task-4-report.md`。
+
 ## 2026-12-20 · 完成 P0 Task 3：安全基础、一次性令牌与审计服务
 
 - 新增 `migrations/0002_audit_immutable.sql`（`reject_audit_mutation()` 与 append-only 触发器）、`src/modules/keys/keyring.ts`（HKDF-SHA256 派生与 AES-256-GCM 密文封包）、`src/modules/accounts/password.ts`（密码策略、Argon2id 哈希/校验与 dummy 校验）、`src/modules/accounts/one-time-tokens.ts`（SHA-256 摘要落库、重签发失效、原子消费）、`src/modules/audit/service.ts`（白名单脱敏、写入与筛选分页查询）。
