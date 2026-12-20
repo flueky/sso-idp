@@ -2,13 +2,29 @@ import { Pool, type PoolClient } from 'pg';
 
 export type Db = Pool | PoolClient;
 
-export function createPool(databaseUrl: string): Pool {
-  return new Pool({
+export interface CreatePoolOptions {
+  onError?: (error: Error) => void;
+}
+
+export function createPool(databaseUrl: string, options: CreatePoolOptions = {}): Pool {
+  const pool = new Pool({
     connectionString: databaseUrl,
     max: 10,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 5_000,
   });
+  pool.on('error', (error) => {
+    try {
+      if (options.onError) {
+        options.onError(error);
+        return;
+      }
+    } catch {
+      // Fall back to stderr when a custom handler fails.
+    }
+    console.error(`PostgreSQL pool error: ${error.message}`);
+  });
+  return pool;
 }
 
 export async function withTransaction<T>(

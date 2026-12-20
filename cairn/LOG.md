@@ -2,6 +2,11 @@
 
 本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
 
+## 2026-12-20 · 修复 Task 2 审阅问题：连接池 idle client 错误监听
+
+- `createPool` 附加 `error` 监听（支持可选 `onError`，默认写 stderr 且不输出连接串/密码），避免 PostgreSQL 重启或网络中断时未捕获异常导致进程崩溃；新增 `tests/unit/pool.test.ts` 覆盖监听挂载、无未捕获异常、默认日志与回退。
+- 聚焦测试 12/12 通过（pool + health），`npm run typecheck`、`npm run lint` 通过；详见 `.superpowers/sdd/2026-12-20-sso-idp-p0/task-2-report.md`。
+
 ## 2026-12-20 · 完成 P0 Task 2：数据库迁移、连接池、系统设置与就绪检查
 
 - 新增 `compose.test.yaml`（PostgreSQL 16-alpine 测试库 5433）、`migrations/0001_init.sql`（设计 §8 全表/约束/部分唯一索引、`organization_id`、`login_failures`、默认系统设置）、`src/db/pool.ts`（`Db`/`createPool`/`withTransaction`/`checkDatabaseReady`）、`src/db/migrate.ts`（advisory lock + `schema_migrations`）与 `src/modules/settings/service.ts`（`SecuritySettings`/`DEFAULT_SETTINGS`/`getSettings`/`updateSettings`）。
