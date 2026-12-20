@@ -821,19 +821,28 @@ export async function setAdminDisabled(
     }
 
     if (disabled) {
-      if (existing.status === 'active') {
+      if (existing.status !== 'active') {
+        throw new AdminStateError('只有已激活的管理员才能禁用');
+      }
+      if (existing.password_hash !== null) {
         const others = await client.query<{ count: number }>(
           `SELECT count(*)::int AS count
              FROM admin_users
-            WHERE id <> $1 AND role = 'super_admin' AND status = 'active'`,
+            WHERE id <> $1 AND role = 'super_admin' AND status = 'active'
+              AND password_hash IS NOT NULL`,
           [adminId],
         );
         if (Number(others.rows[0]?.count ?? 0) === 0) {
           throw new LastAdminError();
         }
       }
-    } else if (existing.status === 'pending_activation') {
-      throw new AdminStateError('待激活管理员需先通过激活链接设置密码');
+    } else {
+      if (existing.status !== 'disabled') {
+        throw new AdminStateError('只有已禁用的管理员才能启用');
+      }
+      if (existing.password_hash === null) {
+        throw new AdminStateError('未设置密码的管理员不能启用');
+      }
     }
 
     const nextStatus: AdminStatus = disabled ? 'disabled' : 'active';

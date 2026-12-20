@@ -13,6 +13,7 @@ import {
 import {
   AdminAlreadyInitializedError,
   AdminNotFoundError,
+  AdminStateError,
   LastAdminError,
   activateAdminWithToken,
   authenticateAdmin,
@@ -704,6 +705,68 @@ describe('admin users service', () => {
     await expect(
       setAdminDisabled(pool, randomUUID(), true, systemActor),
     ).rejects.toBeInstanceOf(AdminNotFoundError);
+  });
+
+  it('rejects disabling a pending_activation admin and keeps its activation token usable', async () => {
+    const { admin, token } = await bootstrapFirstAdmin(pool, 'pending@example.com', systemActor);
+
+    await expect(setAdminDisabled(pool, admin.id, true, systemActor)).rejects.toBeInstanceOf(
+      AdminStateError,
+    );
+    let current = (await listAdmins(pool)).find((item) => item.id === admin.id);
+    expect(current?.status).toBe('pending_activation');
+    expect(current?.passwordHash).toBeNull();
+
+    await expect(setAdminDisabled(pool, admin.id, false, systemActor)).rejects.toBeInstanceOf(
+      AdminStateError,
+    );
+    current = (await listAdmins(pool)).find((item) => item.id === admin.id);
+    expect(current?.status).toBe('pending_activation');
+    expect(current?.passwordHash).toBeNull();
+
+    const activated = await activateAdminWithToken(pool, token, PASSWORD, systemActor);
+    expect(activated.status).toBe('active');
+  });
+
+  it('refuses to enable passwordless disabled admins and never counts passwordless admins as last-admin backups', async () => {
+    const active = await createActiveAdmin(pool);
+
+    const { admin: legacyDisabled } = await createAdminUser(
+      pool,
+      { email: 'legacy-disabled@example.com' },
+      systemActor,
+    );
+    await pool.query(
+      `UPDATE admin_users SET status = 'disabled', password_hash = NULL WHERE id = $1`,
+      [legacyDisabled.id],
+    );
+    await expect(
+      setAdminDisabled(pool, legacyDisabled.id, false, systemActor),
+    ).rejects.toBeInstanceOf(AdminStateError);
+    expect((await listAdmins(pool)).find((item) => item.id === legacyDisabled.id)?.status).toBe(
+      'disabled',
+    );
+
+    const { admin: legacyNullActive } = await createAdminUser(
+      pool,
+      { email: 'legacy-null-active@example.com' },
+      systemActor,
+    );
+    await pool.query(
+      `UPDATE admin_users SET status = 'active', password_hash = NULL WHERE id = $1`,
+      [legacyNullActive.id],
+    );
+
+    await expect(setAdminDisabled(pool, active.id, true, systemActor)).rejects.toBeInstanceOf(
+      LastAdminError,
+    );
+    expect((await listAdmins(pool)).find((item) => item.id === active.id)?.status).toBe('active');
+
+    const second = await addActiveAdmin(pool, adminActor(active.id));
+    const disabled = await setAdminDisabled(pool, active.id, true, adminActor(second.id));
+    expect(disabled.status).toBe('disabled');
+    const enabled = await setAdminDisabled(pool, active.id, false, adminActor(second.id));
+    expect(enabled.status).toBe('active');
   });
 
   it('disabling an admin revokes their active sessions', async () => {

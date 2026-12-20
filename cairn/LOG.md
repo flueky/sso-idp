@@ -2,6 +2,12 @@
 
 本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
 
+## 2026-12-21 · 修复 Task 7 审阅问题：无密码管理员状态转换与 last-admin 不变式
+
+- `setAdminDisabled` 仅允许 `status='active'` 禁用（pending/disabled 抛 `AdminStateError`）；仅允许 `status='disabled'` 且 `password_hash IS NOT NULL` 启用，杜绝待激活→禁用→启用的无密码 active 超管。
+- last-admin 计数增加 `password_hash IS NOT NULL`，无密码记录不计入有效超管；`createAdminSession`/`getAdminSession` 拒绝/忽略无密码管理员。
+- 新增回归测试（pending 禁用被拒且激活令牌仍可用；无密码 disabled 不可启用、无密码 active 不计入 last-admin；无密码管理员不可创建/读取会话）；聚焦 26/26 通过，`typecheck`、`lint` 通过；详见 `.superpowers/sdd/2026-12-20-sso-idp-p0/task-7-report.md`。
+
 ## 2026-12-21 · 完成 P0 Task 7：管理员初始化、管理员认证与会话
 
 - 新增 `src/modules/admins/service.ts`：`AdminUser`、`bootstrapFirstAdmin`（已有任意管理员抛 `AdminAlreadyInitializedError`，24h 激活令牌）、`createAdminUser`/`listAdmins`、激活与 1h 密码重置令牌（策略先校验、一次性消费）、`changeAdminPassword`、`authenticateAdmin`（复用 IP 限速/锁定/禁用规则，写 `admin.login`）、`setAdminDisabled`（最后 active 超管抛 `LastAdminError`）。

@@ -63,8 +63,8 @@ export async function createAdminSession(
   if (!admin) {
     throw new AdminNotFoundError();
   }
-  if (admin.status !== 'active') {
-    throw new AdminStateError('管理员账户未激活或已禁用');
+  if (admin.status !== 'active' || admin.passwordHash === null) {
+    throw new AdminStateError('管理员账户未激活、未设置密码或已禁用');
   }
   if (admin.lockedUntil !== null && admin.lockedUntil.getTime() > now.getTime()) {
     throw new AdminStateError('管理员账户已锁定');
@@ -128,7 +128,7 @@ export async function getAdminSession(
   }
 
   const admin = await getAdminById(pool, row.admin_id);
-  if (!admin || admin.status !== 'active') {
+  if (!admin || admin.status !== 'active' || admin.passwordHash === null) {
     return null;
   }
   if (admin.lockedUntil !== null && admin.lockedUntil.getTime() > nowMs) {

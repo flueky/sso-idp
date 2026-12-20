@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
+  AdminStateError,
   activateAdminWithToken,
   bootstrapFirstAdmin,
 } from '../../src/modules/admins/service.js';
@@ -201,6 +202,27 @@ describe('admin sessions', () => {
       [session.sessionId],
     );
     expect(stored.rows[0]?.last_seen_at.toISOString()).toBe(recent.toISOString());
+  });
+
+  it('rejects passwordless admins when creating or resolving sessions', async () => {
+    const admin = await createActiveAdmin(pool);
+    const session = await createAdminSession(
+      pool,
+      admin.id,
+      { ip: '203.0.113.77', userAgent: 'UA/8' },
+      T0,
+    );
+    await pool.query('UPDATE admin_users SET password_hash = NULL WHERE id = $1', [admin.id]);
+
+    await expect(getAdminSession(pool, session.token, at(60 * 1000))).resolves.toBeNull();
+    await expect(
+      createAdminSession(
+        pool,
+        admin.id,
+        { ip: '203.0.113.77', userAgent: 'UA/8' },
+        T0,
+      ),
+    ).rejects.toBeInstanceOf(AdminStateError);
   });
 
   it('requires the admin to be active and not locked', async () => {
