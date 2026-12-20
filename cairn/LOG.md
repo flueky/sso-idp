@@ -2,6 +2,13 @@
 
 本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
 
+## 2026-12-21 · 修复 Task 6 审阅问题：并发状态校验、等时校验与过期重锁
+
+- `authenticateUser` 成功路径在事务内 `SELECT ... FOR UPDATE` 重读用户，并发禁用返回 `disabled`、并发锁定返回 `locked`（不写 `last_login_at`/不覆盖锁定），错误密码路径对并发锁定同样返回 `locked` 且不延长锁定。
+- disabled/locked 拒绝分支也执行等价 Argon2 校验（有哈希用 `verifyPassword`，无哈希用 `dummyVerifyPassword`），降低账号状态时间侧信道。
+- 锁定过期后错误密码使 `failed_login_count` 达到 `maxFailedAttempts` 时重新设置 `locked_until = now + lockoutMinutes`（不重置计数），未达阈值不延长旧 `locked_until`。
+- 新增并发禁用/并发锁定/等价校验计数/过期阈值重锁测试（`tests/integration/authenticate.test.ts` 17 项通过）；`npm run typecheck`、`npm run lint` 通过；详见 `.superpowers/sdd/2026-12-20-sso-idp-p0/task-6-report.md`。
+
 ## 2026-12-21 · 完成 P0 Task 6：用户密码认证、锁定与限速
 
 - 新增 `src/modules/accounts/throttle.ts`：`identifierHash`（SHA-256 hex）、`countRecentFailures`（按 IP/标识滑动窗口计数）、`recordLoginFailure`（写入 `login_failures`，仅存哈希与 IP）。

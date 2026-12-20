@@ -48,6 +48,14 @@ function normalizeLoginIdentifier(email: string): {
   }
 }
 
+async function checkPassword(user: User, password: string): Promise<boolean> {
+  if (user.passwordHash !== null) {
+    return verifyPassword(user.passwordHash, password);
+  }
+  await dummyVerifyPassword(password);
+  return false;
+}
+
 interface LoginAuditParams {
   result: AuditResult;
   reason: string;
@@ -132,6 +140,8 @@ export async function authenticateUser(
     user.status === 'disabled' ||
     user.status === 'pending_activation'
   ) {
+    // Burn an equivalent password hash check so disabled accounts are not distinguishable by timing.
+    await checkPassword(user, input.password);
     await writeLoginAudit(db, {
       result: 'denied',
       reason: 'disabled',
@@ -142,6 +152,8 @@ export async function authenticateUser(
   }
 
   if (user.lockedUntil !== null && user.lockedUntil.getTime() > now.getTime()) {
+    // Burn an equivalent password hash check so locked accounts are not distinguishable by timing.
+    await checkPassword(user, input.password);
     await writeLoginAudit(db, {
       result: 'denied',
       reason: 'locked',
@@ -151,28 +163,65 @@ export async function authenticateUser(
     return { ok: false, reason: 'locked' };
   }
 
-  let passwordMatches = false;
-  if (user.passwordHash !== null) {
-    passwordMatches = await verifyPassword(user.passwordHash, input.password);
-  } else {
-    await dummyVerifyPassword(input.password);
-  }
+  const passwordMatches = await checkPassword(user, input.password);
 
   if (passwordMatches) {
-    const updated = await runInTransaction(db, async (client) => {
-      const result = await client.query(
+    return runInTransaction(db, async (client): Promise<UserLoginResult> => {
+      const current = await client.query<{
+        status: string;
+        locked_until: Date | string | null;
+        deleted_at: Date | string | null;
+      }>(
+        `SELECT status, locked_until, deleted_at
+           FROM users
+          WHERE id = $1
+          FOR UPDATE`,
+        [user.id],
+      );
+      const row = current.rows[0];
+      if (
+        !row ||
+        row.deleted_at !== null ||
+        row.status === 'disabled' ||
+        row.status === 'pending_activation'
+      ) {
+        await writeLoginAudit(client, {
+          result: 'denied',
+          reason: 'disabled',
+          userId: user.id,
+          input,
+        });
+        return { ok: false, reason: 'disabled' };
+      }
+      if (row.locked_until !== null && new Date(row.locked_until).getTime() > now.getTime()) {
+        await writeLoginAudit(client, {
+          result: 'denied',
+          reason: 'locked',
+          userId: user.id,
+          input,
+        });
+        return { ok: false, reason: 'locked' };
+      }
+
+      await client.query(
         `UPDATE users
             SET status = CASE WHEN status = 'locked' THEN 'active' ELSE status END,
                 failed_login_count = 0,
                 locked_until = NULL,
                 last_login_at = $2,
                 updated_at = now()
-          WHERE id = $1 AND deleted_at IS NULL
-          RETURNING id`,
+          WHERE id = $1`,
         [user.id, now],
       );
-      if ((result.rowCount ?? 0) === 0) {
-        return null;
+      const updatedUser = await getUserById(client, user.id);
+      if (!updatedUser) {
+        await writeLoginAudit(client, {
+          result: 'denied',
+          reason: 'disabled',
+          userId: user.id,
+          input,
+        });
+        return { ok: false, reason: 'disabled' };
       }
       await writeLoginAudit(client, {
         result: 'success',
@@ -180,18 +229,8 @@ export async function authenticateUser(
         userId: user.id,
         input,
       });
-      return getUserById(client, user.id);
+      return { ok: true, user: updatedUser };
     });
-    if (!updated) {
-      await writeLoginAudit(db, {
-        result: 'denied',
-        reason: 'disabled',
-        userId: user.id,
-        input,
-      });
-      return { ok: false, reason: 'disabled' };
-    }
-    return { ok: true, user: updated };
   }
 
   return runInTransaction(db, async (client): Promise<UserLoginResult> => {
@@ -224,10 +263,23 @@ export async function authenticateUser(
       return { ok: false, reason: 'disabled' };
     }
 
+    const lockedUntilMs =
+      row.locked_until === null ? null : new Date(row.locked_until).getTime();
+    if (lockedUntilMs !== null && lockedUntilMs > now.getTime()) {
+      // The account was locked concurrently after our initial state check; do not extend the lock.
+      await writeLoginAudit(client, {
+        result: 'denied',
+        reason: 'locked',
+        userId: user.id,
+        input,
+      });
+      return { ok: false, reason: 'locked' };
+    }
+
     const nextCount = Number(row.failed_login_count) + 1;
     let nextStatus = row.status;
     let nextLockedUntil: Date | string | null = row.locked_until;
-    if (nextCount >= settings.maxFailedAttempts && row.status !== 'locked') {
+    if (nextCount >= settings.maxFailedAttempts) {
       nextStatus = 'locked';
       nextLockedUntil = new Date(now.getTime() + settings.lockoutMinutes * 60_000);
     }
