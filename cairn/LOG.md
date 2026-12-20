@@ -2,6 +2,11 @@
 
 本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
 
+## 2026-12-20 · 完成 P0 Task 1：工程基础、配置与存活检查
+
+- 搭建 TypeScript ESM 工程（依赖精确锁定、Vitest、ESLint、tsconfig），实现 `src/config.ts` 环境变量校验、`src/app.ts` Fastify 应用与 `/health/live`、可选 `/health/ready`、`src/server.ts` 启动与优雅关闭。
+- 15/15 测试通过，`npm run typecheck` 与 `npm run lint` 通过；详见 `.superpowers/sdd/2026-12-20-sso-idp-p0/task-1-report.md`。
+
 ## 2026-12-20 · 完成 P0 分步实施计划（待评审）
 
 - 设计文档实施细化至 v0.2：`pg` + 参数化 SQL、主表 `organization_id` 预留、`/account` 独立门户会话、JWT Access Token 携带 `sid` 并由 UserInfo 校验。
