@@ -2,6 +2,11 @@
 
 本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
 
+## 2026-12-20 · 完成 P0 Task 3：安全基础、一次性令牌与审计服务
+
+- 新增 `migrations/0002_audit_immutable.sql`（`reject_audit_mutation()` 与 append-only 触发器）、`src/modules/keys/keyring.ts`（HKDF-SHA256 派生与 AES-256-GCM 密文封包）、`src/modules/accounts/password.ts`（密码策略、Argon2id 哈希/校验与 dummy 校验）、`src/modules/accounts/one-time-tokens.ts`（SHA-256 摘要落库、重签发失效、原子消费）、`src/modules/audit/service.ts`（白名单脱敏、写入与筛选分页查询）。
+- 新增 35 项测试通过，完整 70/70 测试通过，`npm run typecheck`、`npm run lint` 通过；详见 `.superpowers/sdd/2026-12-20-sso-idp-p0/task-3-report.md`。
+
 ## 2026-12-20 · 修复 Task 2 审阅问题：连接池 idle client 错误监听
 
 - `createPool` 附加 `error` 监听（支持可选 `onError`，默认写 stderr 且不输出连接串/密码），避免 PostgreSQL 重启或网络中断时未捕获异常导致进程崩溃；新增 `tests/unit/pool.test.ts` 覆盖监听挂载、无未捕获异常、默认日志与回退。
