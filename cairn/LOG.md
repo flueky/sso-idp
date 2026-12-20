@@ -2,6 +2,12 @@
 
 本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
 
+## 2026-12-21 · 完成 P0 Task 6：用户密码认证、锁定与限速
+
+- 新增 `src/modules/accounts/throttle.ts`：`identifierHash`（SHA-256 hex）、`countRecentFailures`（按 IP/标识滑动窗口计数）、`recordLoginFailure`（写入 `login_failures`，仅存哈希与 IP）。
+- 新增 `src/modules/accounts/authenticate.ts`：`authenticateUser` 串联 IP 限速（达到 `ipFailureLimit` 返回 `rate_limited`）、未知邮箱 dummy 校验与失败记录、disabled/deleted/pending 返回 `disabled`、`locked_until > now` 返回 `locked`、错误密码递增失败计数并在达到 `maxFailedAttempts` 时锁定 `lockoutMinutes`、锁定到期后正确密码恢复 active 并清计数、成功更新 `last_login_at` 且不建会话；始终写 `user.login` 审计（metadata 仅 `{ reason }`，不写密码/原始邮箱）。
+- 新增 `tests/integration/authenticate.test.ts`（13 项）；完整 107/107 测试通过，`npm run typecheck`、`npm run lint` 通过；详见 `.superpowers/sdd/2026-12-20-sso-idp-p0/task-6-report.md`。
+
 ## 2026-12-20 · 完成 P0 Task 5：用户目录与账号生命周期
 
 - 新增 `src/modules/accounts/users.ts`：邮箱规范化（trim + NFKC + 小写，非法抛 `InvalidEmailError`）、`User`/`UserStatus` 模型与错误类（`EmailConflictError`/`UserNotFoundError`/`UserStateError`/`PasswordPolicyError`/`InvalidCurrentPasswordError`），用户创建/查询/分页/资料更新/状态/解锁/软删除、激活与重置令牌（24h/1h，密码策略先校验再消费，同事务写审计）、本人改密。
