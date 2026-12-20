@@ -2,6 +2,12 @@
 
 本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
 
+## 2026-12-20 · 完成 P0 Task 5：用户目录与账号生命周期
+
+- 新增 `src/modules/accounts/users.ts`：邮箱规范化（trim + NFKC + 小写，非法抛 `InvalidEmailError`）、`User`/`UserStatus` 模型与错误类（`EmailConflictError`/`UserNotFoundError`/`UserStateError`/`PasswordPolicyError`/`InvalidCurrentPasswordError`），用户创建/查询/分页/资料更新/状态/解锁/软删除、激活与重置令牌（24h/1h，密码策略先校验再消费，同事务写审计）、本人改密。
+- 审计事件：`user.created|updated|disabled|enabled|unlocked|deleted|activation_issued|activated|password_reset_issued|password_reset|password_changed`，仅写白名单元数据（邮箱掩码，无密码/令牌）。
+- 新增 `tests/unit/email.test.ts`（4 项）与 `tests/integration/users.test.ts`（11 项）；完整 94/94 测试通过，`npm run typecheck`、`npm run lint` 通过；详见 `.superpowers/sdd/2026-12-20-sso-idp-p0/task-5-report.md`。
+
 ## 2026-12-20 · 修复 Task 4 审阅问题：签名密钥测试移除真实时钟依赖
 
 - `tests/integration/signing-keys.test.ts` 的 `getProviderJwks` 断言改为显式传入固定时间 `2026-12-20T01:00:00Z`，避免退役密钥 `not_after` 固定值导致的时间炸弹；9/9 测试、`typecheck`、`lint` 通过。
