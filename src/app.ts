@@ -1,13 +1,29 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import fastifyCookie from '@fastify/cookie';
+import fastifyFormbody from '@fastify/formbody';
+import fastifyMiddie from '@fastify/middie';
+import fastifyStatic from '@fastify/static';
+import fastifyView from '@fastify/view';
+import { Eta } from 'eta';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import type { AppConfig } from './config.js';
 import { checkDatabaseReady } from './db/pool.js';
+import { registerInteractionRoutes } from './modules/oidc/interactions.js';
+import type { OidcRuntime } from './modules/oidc/provider.js';
+import { registerUserInfoRoute } from './modules/oidc/userinfo.js';
 
 export interface BuildAppOptions {
   config: AppConfig;
   pool?: Pool;
   readiness?: () => Promise<void>;
+  encryptionKey?: Buffer;
+  cookieSigningKey?: Buffer;
+  runtime?: OidcRuntime;
 }
 
 const REDACT_PATHS = [
@@ -31,8 +47,60 @@ const REDACT_PATHS = [
   'res.headers["set-cookie"]',
 ];
 
+const OIDC_OWNED_PATHS = new Set([
+  '/.well-known/openid-configuration',
+  '/.well-known/oauth-authorization-server',
+  '/.well-known/jwks.json',
+  '/oauth2/authorize',
+  '/oauth2/token',
+]);
+
+function isOidcOwnedPath(url: string): boolean {
+  let pathname: string;
+  try {
+    pathname = new URL(url, 'http://localhost').pathname.toLowerCase();
+  } catch {
+    pathname = url.split('?')[0]!.toLowerCase();
+  }
+  if (OIDC_OWNED_PATHS.has(pathname)) {
+    return true;
+  }
+  return pathname.startsWith('/oauth2/authorize/');
+}
+
+function createOidcDispatchMiddleware(runtime: OidcRuntime, issuer: string) {
+  const callback = runtime.provider.callback();
+  const issuerUrl = new URL(issuer);
+  const issuerHost = issuerUrl.host;
+  const issuerProtocol = issuerUrl.protocol.replace(/:$/, '');
+  return (
+    request: IncomingMessage,
+    response: ServerResponse,
+    next: (err?: unknown) => void,
+  ): void => {
+    if (!isOidcOwnedPath(request.url ?? '/')) {
+      next();
+      return;
+    }
+    // Always derive public URLs from the configured issuer, never from the request Host header.
+    request.headers.host = issuerHost;
+    request.headers['x-forwarded-host'] = issuerHost;
+    request.headers['x-forwarded-proto'] = issuerProtocol;
+    void callback(request, response);
+  };
+}
+
+function resolveAssetRoot(name: string): string {
+  const moduleDir = path.dirname(fileURLToPath(import.meta.url));
+  const candidates = [path.join(moduleDir, name), path.resolve(process.cwd(), 'src', name)];
+  return candidates.find((candidate) => existsSync(candidate)) ?? candidates[candidates.length - 1]!;
+}
+
 export async function buildApp(options: BuildAppOptions): Promise<FastifyInstance> {
-  const { config, pool, readiness } = options;
+  const { config, pool, readiness, runtime } = options;
+  if (runtime !== undefined && pool === undefined) {
+    throw new Error('pool is required when an OIDC runtime is provided');
+  }
   const readinessCheck = readiness ?? (pool ? () => checkDatabaseReady(pool) : undefined);
 
   const app = Fastify({
@@ -83,6 +151,26 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
         return reply.code(503).send({ status: 'unavailable' });
       }
     });
+  }
+
+  if (runtime !== undefined && pool !== undefined) {
+    await app.register(fastifyCookie);
+    await app.register(fastifyFormbody);
+    const templatesRoot = resolveAssetRoot('templates');
+    const publicRoot = resolveAssetRoot('public');
+    const eta = new Eta({ views: templatesRoot });
+    await app.register(fastifyView, {
+      engine: { eta },
+      root: templatesRoot,
+    });
+    await app.register(fastifyStatic, {
+      root: publicRoot,
+      prefix: '/assets',
+    });
+    await app.register(fastifyMiddie);
+    app.use(createOidcDispatchMiddleware(runtime, config.issuer));
+    registerInteractionRoutes(app, { config, pool, runtime });
+    registerUserInfoRoute(app, { config, pool });
   }
 
   await app.ready();

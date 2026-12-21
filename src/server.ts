@@ -2,6 +2,9 @@ import { existsSync } from 'node:fs';
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
 import { checkDatabaseReady, createPool } from './db/pool.js';
+import { deriveKey } from './modules/keys/keyring.js';
+import { activatePendingSigningKey, assertActiveSigningKey } from './modules/keys/service.js';
+import { createOidcRuntime } from './modules/oidc/provider.js';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
 
@@ -16,7 +19,24 @@ async function main(): Promise<void> {
   let app: Awaited<ReturnType<typeof buildApp>>;
   try {
     await checkDatabaseReady(pool);
-    app = await buildApp({ config, pool });
+    await activatePendingSigningKey(pool);
+    await assertActiveSigningKey(pool);
+
+    const encryptionKey = deriveKey(config.appMasterKey, 'encryption');
+    const cookieSigningKey = deriveKey(config.appMasterKey, 'cookie-signing');
+    const runtime = await createOidcRuntime({
+      config,
+      pool,
+      encryptionKey,
+      cookieSigningKey,
+    });
+    app = await buildApp({
+      config,
+      pool,
+      encryptionKey,
+      cookieSigningKey,
+      runtime,
+    });
   } catch (error) {
     await pool.end().catch(() => undefined);
     throw error;

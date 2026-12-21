@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>登录 - <%= it.issuer %></title>
+  <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+  <main class="login-card">
+    <h1>登录</h1>
+    <p class="client-name">使用平台账号登录 <%= it.clientName %></p>
+    <% if (it.error) { %>
+    <p class="error" role="alert"><%= it.error %></p>
+    <% } %>
+    <form method="post" action="<%= it.formAction %>">
+      <input type="hidden" name="<%= it.csrfFieldName %>" value="<%= it.csrfToken %>">
+      <label for="email">邮箱</label>
+      <input id="email" name="email" type="email" autocomplete="username" required>
+      <label for="password">密码</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+      <button type="submit">登录</button>
+    </form>
+  </main>
+</body>
+</html>
