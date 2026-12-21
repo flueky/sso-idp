@@ -1,0 +1,44 @@
+<% layout('layout.ejs') %>
+<section class="panel">
+  <div class="toolbar">
+    <h1>用户管理</h1>
+    <a class="button" href="/admin/users/new">新建用户</a>
+  </div>
+  <form method="get" action="/admin/users" class="filters">
+    <input type="search" name="q" value="<%= it.q %>" placeholder="邮箱或姓名">
+    <select name="status">
+      <option value="">全部状态</option>
+      <% it.statuses.forEach(function (status) { %>
+      <option value="<%= status %>" <%= it.statusFilter === status ? 'selected' : '' %>><%= status %></option>
+      <% }) %>
+    </select>
+    <button type="submit" class="secondary">筛选</button>
+  </form>
+  <% if (it.items.length === 0) { %>
+  <p class="muted">没有符合条件的用户。</p>
+  <% } else { %>
+  <table>
+    <thead><tr><th>邮箱</th><th>姓名</th><th>状态</th><th>创建时间</th><th>操作</th></tr></thead>
+    <tbody>
+      <% it.items.forEach(function (user) { %>
+      <tr>
+        <td><%= user.email %></td>
+        <td><%= user.displayName %></td>
+        <td><%= user.status %></td>
+        <td><%= user.createdAt %></td>
+        <td><a href="/admin/users/<%= user.id %>">详情</a></td>
+      </tr>
+      <% }) %>
+    </tbody>
+  </table>
+  <% } %>
+  <p class="muted">共 <%= it.total %> 条，第 <%= it.page %> / <%= it.totalPages %> 页</p>
+  <p class="pager">
+    <% if (it.page > 1) { %><a href="/admin/users?page=<%= it.page - 1 %>">上一页</a><% } %>
+    <% if (it.page < it.totalPages) { %><a href="/admin/users?page=<%= it.page + 1 %>">下一页</a><% } %>
+  </p>
+  <form method="post" action="/admin/logout" class="inline">
+    <input type="hidden" name="<%= it.csrfFieldName %>" value="<%= it.csrfToken %>">
+    <button type="submit" class="secondary">退出登录</button>
+  </form>
+</section>

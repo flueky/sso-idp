@@ -1,0 +1,13 @@
+<% layout('layout.ejs') %>
+<section class="panel">
+  <h1>修改我的密码</h1>
+  <p class="muted">修改成功后当前管理员的全部会话（包括本会话）立即失效，需要重新登录。</p>
+  <form method="post" action="/admin/account" class="stack">
+    <input type="hidden" name="<%= it.csrfFieldName %>" value="<%= it.csrfToken %>">
+    <label for="currentPassword">当前密码</label>
+    <input id="currentPassword" name="currentPassword" type="password" autocomplete="current-password" required>
+    <label for="newPassword">新密码</label>
+    <input id="newPassword" name="newPassword" type="password" autocomplete="new-password" required>
+    <button type="submit">修改密码</button>
+  </form>
+</section>

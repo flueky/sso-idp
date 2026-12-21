@@ -1,0 +1,35 @@
+<% layout('layout.ejs') %>
+<section class="panel">
+  <div class="toolbar">
+    <h1>客户端管理</h1>
+    <a class="button" href="/admin/clients/new">新建客户端</a>
+  </div>
+  <form method="get" action="/admin/clients" class="filters">
+    <input type="search" name="q" value="<%= it.q %>" placeholder="名称或 Client ID">
+    <select name="status">
+      <option value="">全部状态</option>
+      <option value="active" <%= it.statusFilter === 'active' ? 'selected' : '' %>>active</option>
+      <option value="disabled" <%= it.statusFilter === 'disabled' ? 'selected' : '' %>>disabled</option>
+    </select>
+    <button type="submit" class="secondary">筛选</button>
+  </form>
+  <% if (it.items.length === 0) { %>
+  <p class="muted">没有符合条件的客户端。</p>
+  <% } else { %>
+  <table>
+    <thead><tr><th>名称</th><th>Client ID</th><th>类型</th><th>状态</th><th>创建时间</th><th>操作</th></tr></thead>
+    <tbody>
+      <% it.items.forEach(function (client) { %>
+      <tr>
+        <td><%= client.name %></td>
+        <td><code><%= client.clientId %></code></td>
+        <td><%= client.clientType %></td>
+        <td><%= client.status %></td>
+        <td><%= client.createdAt %></td>
+        <td><a href="/admin/clients/<%= client.id %>">详情</a></td>
+      </tr>
+      <% }) %>
+    </tbody>
+  </table>
+  <% } %>
+</section>

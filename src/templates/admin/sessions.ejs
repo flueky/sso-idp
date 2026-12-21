@@ -1,0 +1,37 @@
+<% layout('layout.ejs') %>
+<section class="panel">
+  <h1>会话管理</h1>
+  <form method="get" action="/admin/sessions" class="filters">
+    <input type="search" name="q" value="<%= it.q %>" placeholder="邮箱、姓名或会话 UID">
+    <label><input type="checkbox" name="active" value="1" <%= it.activeOnly ? 'checked' : '' %>> 仅活跃</label>
+    <button type="submit" class="secondary">筛选</button>
+  </form>
+  <% if (it.items.length === 0) { %>
+  <p class="muted">没有符合条件的会话。</p>
+  <% } else { %>
+  <table>
+    <thead><tr><th>用户</th><th>会话 UID</th><th>IP</th><th>最近活动</th><th>状态</th><th>操作</th></tr></thead>
+    <tbody>
+      <% it.items.forEach(function (session) { %>
+      <tr>
+        <td><%= session.email || session.userId %></td>
+        <td><code><%= session.providerUid %></code></td>
+        <td><%= session.ip || '' %></td>
+        <td><%= session.lastSeenAt %></td>
+        <td><%= session.active ? '活跃' : (session.revokedAt ? '已撤销' : '已过期') %></td>
+        <td>
+          <form method="post" action="/admin/sessions/<%= encodeURIComponent(session.providerUid) %>/revoke" class="inline">
+            <input type="hidden" name="<%= it.csrfFieldName %>" value="<%= it.csrfToken %>">
+            <button type="submit" class="secondary">撤销此会话</button>
+          </form>
+          <form method="post" action="/admin/users/<%= session.userId %>/sessions/revoke" class="inline">
+            <input type="hidden" name="<%= it.csrfFieldName %>" value="<%= it.csrfToken %>">
+            <button type="submit" class="danger">撤销该用户全部会话</button>
+          </form>
+        </td>
+      </tr>
+      <% }) %>
+    </tbody>
+  </table>
+  <% } %>
+</section>

@@ -1,0 +1,78 @@
+<% layout('layout.ejs') %>
+<% if (it.mode === 'new') { %>
+<section class="panel">
+  <h1>新建分组</h1>
+  <form method="post" action="/admin/groups/new" class="stack">
+    <input type="hidden" name="<%= it.csrfFieldName %>" value="<%= it.csrfToken %>">
+    <label for="name">名称</label>
+    <input id="name" name="name" type="text" required>
+    <label for="description">描述</label>
+    <input id="description" name="description" type="text">
+    <button type="submit">创建分组</button>
+  </form>
+  <p><a href="/admin/groups">返回分组列表</a></p>
+</section>
+<% } else { %>
+<section class="panel">
+  <h1>分组详情</h1>
+  <dl class="detail">
+    <dt>名称</dt><dd><%= it.group.name %></dd>
+    <dt>描述</dt><dd><%= it.group.description || '' %></dd>
+    <dt>创建时间</dt><dd><%= it.group.createdAt %></dd>
+  </dl>
+
+  <h2>编辑分组</h2>
+  <form method="post" action="/admin/groups/<%= it.group.id %>" class="stack">
+    <input type="hidden" name="<%= it.csrfFieldName %>" value="<%= it.csrfToken %>">
+    <label for="name">名称</label>
+    <input id="name" name="name" type="text" value="<%= it.group.name %>" required>
+    <label for="description">描述</label>
+    <input id="description" name="description" type="text" value="<%= it.group.description || '' %>">
+    <button type="submit" class="secondary">保存</button>
+  </form>
+
+  <h2>成员</h2>
+  <% if (it.members.length === 0) { %>
+  <p class="muted">暂无成员。</p>
+  <% } else { %>
+  <table>
+    <thead><tr><th>邮箱</th><th>姓名</th><th>状态</th><th>操作</th></tr></thead>
+    <tbody>
+      <% it.members.forEach(function (member) { %>
+      <tr>
+        <td><%= member.email %></td>
+        <td><%= member.displayName %></td>
+        <td><%= member.status %></td>
+        <td>
+          <form method="post" action="/admin/groups/<%= it.group.id %>/members/<%= member.id %>/delete" class="inline">
+            <input type="hidden" name="<%= it.csrfFieldName %>" value="<%= it.csrfToken %>">
+            <button type="submit" class="secondary">移除</button>
+          </form>
+        </td>
+      </tr>
+      <% }) %>
+    </tbody>
+  </table>
+  <% } %>
+
+  <h2>添加成员</h2>
+  <% if (it.candidates.length === 0) { %>
+  <p class="muted">暂无可添加的用户。</p>
+  <% } else { %>
+  <form method="post" action="/admin/groups/<%= it.group.id %>/members" class="stack">
+    <input type="hidden" name="<%= it.csrfFieldName %>" value="<%= it.csrfToken %>">
+    <label for="userId">用户</label>
+    <select id="userId" name="userId" required>
+      <% it.candidates.forEach(function (user) { %>
+      <option value="<%= user.id %>"><%= user.email %>（<%= user.displayName %>）</option>
+      <% }) %>
+    </select>
+    <button type="submit">添加成员</button>
+  </form>
+  <% } %>
+
+  <h2>删除分组</h2>
+  <p><a class="danger-link" href="/admin/groups/<%= it.group.id %>/delete">前往二次确认页</a></p>
+  <p><a href="/admin/groups">返回分组列表</a></p>
+</section>
+<% } %>

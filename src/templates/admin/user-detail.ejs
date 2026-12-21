@@ -1,0 +1,88 @@
+<% layout('layout.ejs') %>
+<% if (it.mode === 'new') { %>
+<section class="panel">
+  <h1>新建用户</h1>
+  <p class="muted">创建后系统会签发一次性激活链接，需由管理员转交用户。</p>
+  <form method="post" action="/admin/users" class="stack">
+    <input type="hidden" name="<%= it.csrfFieldName %>" value="<%= it.csrfToken %>">
+    <label for="email">邮箱</label>
+    <input id="email" name="email" type="email" autocomplete="off" required>
+    <label for="displayName">显示名称</label>
+    <input id="displayName" name="displayName" type="text" required>
+    <button type="submit">创建用户</button>
+  </form>
+  <p><a href="/admin/users">返回用户列表</a></p>
+</section>
+<% } else { %>
+<section class="panel">
+  <h1>用户详情</h1>
+  <dl class="detail">
+    <dt>邮箱</dt><dd><%= it.user.email %></dd>
+    <dt>显示名称</dt><dd><%= it.user.displayName %></dd>
+    <dt>状态</dt><dd><%= it.user.status %></dd>
+    <dt>邮箱已验证</dt><dd><%= it.user.emailVerified ? '是' : '否' %></dd>
+    <dt>失败登录次数</dt><dd><%= it.user.failedLoginCount %></dd>
+    <dt>锁定至</dt><dd><%= it.user.lockedUntil || '未锁定' %></dd>
+    <dt>最近登录</dt><dd><%= it.user.lastLoginAt || '从未登录' %></dd>
+    <dt>创建时间</dt><dd><%= it.user.createdAt %></dd>
+  </dl>
+
+  <% if (it.oneTimeLink) { %>
+  <div class="one-time">
+    <h2>一次性链接</h2>
+    <p>仅供本次展示，刷新或离开后不再显示。请立即复制并发送给用户。</p>
+    <code class="link"><%= it.oneTimeLink %></code>
+    <p><a href="/admin/users/<%= it.user.id %>">返回用户详情</a></p>
+  </div>
+  <% } %>
+
+  <h2>编辑资料</h2>
+  <form method="post" action="/admin/users/<%= it.user.id %>" class="stack">
+    <input type="hidden" name="<%= it.csrfFieldName %>" value="<%= it.csrfToken %>">
+    <label for="email">邮箱</label>
+    <input id="email" name="email" type="email" value="<%= it.user.email %>" required>
+    <label for="displayName">显示名称</label>
+    <input id="displayName" name="displayName" type="text" value="<%= it.user.displayName %>" required>
+    <button type="submit" class="secondary">保存</button>
+  </form>
+
+  <% if (it.user.status === 'pending_activation') { %>
+  <h2>重新发送激活链接</h2>
+  <form method="post" action="/admin/users/<%= it.user.id %>/activation-link" class="inline">
+    <input type="hidden" name="<%= it.csrfFieldName %>" value="<%= it.csrfToken %>">
+    <button type="submit" class="secondary">生成新激活链接（旧链接立即失效）</button>
+  </form>
+  <% } %>
+
+  <% if (it.user.status === 'active' || it.user.status === 'locked') { %>
+  <h2>重置密码链接</h2>
+  <form method="post" action="/admin/users/<%= it.user.id %>/reset-link" class="inline">
+    <input type="hidden" name="<%= it.csrfFieldName %>" value="<%= it.csrfToken %>">
+    <button type="submit" class="secondary">生成密码重置链接</button>
+  </form>
+  <% } %>
+
+  <% if (it.user.status === 'locked') { %>
+  <h2>解锁账户</h2>
+  <form method="post" action="/admin/users/<%= it.user.id %>/unlock" class="inline">
+    <input type="hidden" name="<%= it.csrfFieldName %>" value="<%= it.csrfToken %>">
+    <button type="submit" class="secondary">解锁</button>
+  </form>
+  <% } %>
+
+  <% if (it.user.status === 'disabled' || it.user.status === 'active') { %>
+  <h2>启用 / 禁用</h2>
+  <form method="post" action="/admin/users/<%= it.user.id %>/status" class="inline">
+    <input type="hidden" name="<%= it.csrfFieldName %>" value="<%= it.csrfToken %>">
+    <input type="hidden" name="status" value="<%= it.user.status === 'disabled' ? 'active' : 'disabled' %>">
+    <button type="submit" class="<%= it.user.status === 'disabled' ? 'secondary' : 'danger' %>">
+      <%= it.user.status === 'disabled' ? '启用用户' : '禁用用户并撤销会话' %>
+    </button>
+  </form>
+  <% } %>
+
+  <h2>删除用户</h2>
+  <p><a class="danger-link" href="/admin/users/<%= it.user.id %>/delete">前往二次确认页</a></p>
+  <p><a href="/admin/users">返回用户列表</a></p>
+</section>
+<% } %>

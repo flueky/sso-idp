@@ -1,0 +1,13 @@
+<% layout('layout.ejs') %>
+<section class="panel">
+  <h1>管理员登录</h1>
+  <p class="muted">使用超级管理员账户登录控制台。</p>
+  <form method="post" action="/admin/login" class="stack">
+    <input type="hidden" name="<%= it.csrfFieldName %>" value="<%= it.csrfToken %>">
+    <label for="email">邮箱</label>
+    <input id="email" name="email" type="email" autocomplete="username" required>
+    <label for="password">密码</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <button type="submit">登录</button>
+  </form>
+</section>

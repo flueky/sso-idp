@@ -1,0 +1,44 @@
+<% layout('layout.ejs') %>
+<section class="panel">
+  <h1>安全设置</h1>
+  <p class="muted">修改后立即持久化并重新加载运行时配置；所有值必须为正整数。</p>
+  <form method="post" action="/admin/settings" class="stack">
+    <input type="hidden" name="<%= it.csrfFieldName %>" value="<%= it.csrfToken %>">
+    <label for="passwordMinLength">密码最短长度</label>
+    <input id="passwordMinLength" name="passwordMinLength" type="number" min="1" value="<%= it.settings.passwordMinLength %>" required>
+    <label for="passwordMaxLength">密码最长长度</label>
+    <input id="passwordMaxLength" name="passwordMaxLength" type="number" min="1" value="<%= it.settings.passwordMaxLength %>" required>
+    <label for="maxFailedAttempts">账号失败锁定阈值</label>
+    <input id="maxFailedAttempts" name="maxFailedAttempts" type="number" min="1" value="<%= it.settings.maxFailedAttempts %>" required>
+    <label for="lockoutMinutes">账号锁定时长（分钟）</label>
+    <input id="lockoutMinutes" name="lockoutMinutes" type="number" min="1" value="<%= it.settings.lockoutMinutes %>" required>
+    <label for="ipFailureWindowMinutes">IP 失败统计窗口（分钟）</label>
+    <input id="ipFailureWindowMinutes" name="ipFailureWindowMinutes" type="number" min="1" value="<%= it.settings.ipFailureWindowMinutes %>" required>
+    <label for="ipFailureLimit">IP 失败次数上限</label>
+    <input id="ipFailureLimit" name="ipFailureLimit" type="number" min="1" value="<%= it.settings.ipFailureLimit %>" required>
+    <label for="sessionIdleSeconds">SSO 会话空闲超时（秒）</label>
+    <input id="sessionIdleSeconds" name="sessionIdleSeconds" type="number" min="1" value="<%= it.settings.sessionIdleSeconds %>" required>
+    <label for="sessionAbsoluteSeconds">SSO 会话绝对超时（秒）</label>
+    <input id="sessionAbsoluteSeconds" name="sessionAbsoluteSeconds" type="number" min="1" value="<%= it.settings.sessionAbsoluteSeconds %>" required>
+    <label for="adminSessionIdleSeconds">管理员会话空闲超时（秒）</label>
+    <input id="adminSessionIdleSeconds" name="adminSessionIdleSeconds" type="number" min="1" value="<%= it.settings.adminSessionIdleSeconds %>" required>
+    <label for="adminSessionAbsoluteSeconds">管理员会话绝对超时（秒）</label>
+    <input id="adminSessionAbsoluteSeconds" name="adminSessionAbsoluteSeconds" type="number" min="1" value="<%= it.settings.adminSessionAbsoluteSeconds %>" required>
+    <label for="portalSessionIdleSeconds">自助门户会话空闲超时（秒）</label>
+    <input id="portalSessionIdleSeconds" name="portalSessionIdleSeconds" type="number" min="1" value="<%= it.settings.portalSessionIdleSeconds %>" required>
+    <label for="portalSessionAbsoluteSeconds">自助门户会话绝对超时（秒）</label>
+    <input id="portalSessionAbsoluteSeconds" name="portalSessionAbsoluteSeconds" type="number" min="1" value="<%= it.settings.portalSessionAbsoluteSeconds %>" required>
+    <label for="authorizationCodeTtlSeconds">授权码有效期（秒）</label>
+    <input id="authorizationCodeTtlSeconds" name="authorizationCodeTtlSeconds" type="number" min="1" value="<%= it.settings.authorizationCodeTtlSeconds %>" required>
+    <label for="accessTokenTtlSeconds">Access Token 有效期（秒）</label>
+    <input id="accessTokenTtlSeconds" name="accessTokenTtlSeconds" type="number" min="1" value="<%= it.settings.accessTokenTtlSeconds %>" required>
+    <label for="idTokenTtlSeconds">ID Token 有效期（秒）</label>
+    <input id="idTokenTtlSeconds" name="idTokenTtlSeconds" type="number" min="1" value="<%= it.settings.idTokenTtlSeconds %>" required>
+    <label for="interactionTtlSeconds">交互有效期（秒）</label>
+    <input id="interactionTtlSeconds" name="interactionTtlSeconds" type="number" min="1" value="<%= it.settings.interactionTtlSeconds %>" required>
+    <label for="signingKeyRetentionSeconds">旧签名密钥保留时长（秒）</label>
+    <input id="signingKeyRetentionSeconds" name="signingKeyRetentionSeconds" type="number" min="1" value="<%= it.settings.signingKeyRetentionSeconds %>" required>
+    <button type="submit">保存设置</button>
+  </form>
+  <p class="muted">默认基线：密码 12–128 位；SSO/管理员/门户空闲 1800 秒、绝对 28800 秒。</p>
+</section>

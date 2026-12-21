@@ -1,0 +1,18 @@
+<% layout('layout.ejs') %>
+<section class="panel">
+  <h1>审计事件详情 #<%= it.event.id %></h1>
+  <dl class="detail-list">
+    <dt>时间</dt><dd><%= it.event.occurredAt %></dd>
+    <dt>事件类型</dt><dd><code><%= it.event.eventType %></code></dd>
+    <dt>结果</dt><dd><%= it.event.result %></dd>
+    <dt>操作者</dt><dd><%= it.event.actorType %><%= it.event.actorId ? ' / ' + it.event.actorId : '' %></dd>
+    <dt>目标</dt><dd><%= it.event.targetType ? it.event.targetType + (it.event.targetId ? ' / ' + it.event.targetId : '') : '' %></dd>
+    <dt>客户端</dt><dd><%= it.event.clientId || '' %></dd>
+    <dt>IP</dt><dd><%= it.event.ip || '' %></dd>
+    <dt>User-Agent</dt><dd><%= it.event.userAgent || '' %></dd>
+    <dt>请求 ID</dt><dd><%= it.event.requestId || '' %></dd>
+  </dl>
+  <h2>元数据（已脱敏）</h2>
+  <pre class="metadata"><%= it.event.metadataJson %></pre>
+  <p><a href="/admin/audit">返回审计日志</a></p>
+</section>

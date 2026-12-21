@@ -1,0 +1,57 @@
+<% layout('layout.ejs') %>
+<section class="panel">
+  <div class="toolbar">
+    <h1>管理员管理</h1>
+    <% if (it.mode === 'list') { %><a class="button" href="/admin/admins/new">新建管理员</a><% } %>
+  </div>
+
+  <% if (it.mode === 'new') { %>
+  <form method="post" action="/admin/admins" class="stack">
+    <input type="hidden" name="<%= it.csrfFieldName %>" value="<%= it.csrfToken %>">
+    <label for="email">邮箱</label>
+    <input id="email" name="email" type="email" autocomplete="off" required>
+    <label for="displayName">显示名称</label>
+    <input id="displayName" name="displayName" type="text">
+    <label for="confirm">确认输入 CREATE</label>
+    <input id="confirm" name="confirm" type="text" autocomplete="off" required>
+    <button type="submit">创建管理员</button>
+  </form>
+  <% } else { %>
+  <table>
+    <thead><tr><th>邮箱</th><th>显示名称</th><th>角色</th><th>状态</th><th>最近登录</th><th>操作</th></tr></thead>
+    <tbody>
+      <% it.admins.forEach(function (admin) { %>
+      <tr>
+        <td><%= admin.email %></td>
+        <td><%= admin.displayName %></td>
+        <td><%= admin.role %></td>
+        <td><%= admin.status %></td>
+        <td><%= admin.lastLoginAt || '从未登录' %></td>
+        <td>
+          <form method="post" action="/admin/admins/<%= admin.id %>/status" class="inline">
+            <input type="hidden" name="<%= it.csrfFieldName %>" value="<%= it.csrfToken %>">
+            <input type="hidden" name="status" value="<%= admin.status === 'disabled' ? 'active' : 'disabled' %>">
+            <button type="submit" class="<%= admin.status === 'disabled' ? 'secondary' : 'danger' %>">
+              <%= admin.status === 'disabled' ? '启用' : '禁用' %>
+            </button>
+          </form>
+          <form method="post" action="/admin/admins/<%= admin.id %>/reset-link" class="inline">
+            <input type="hidden" name="<%= it.csrfFieldName %>" value="<%= it.csrfToken %>">
+            <button type="submit" class="secondary">生成重置链接</button>
+          </form>
+        </td>
+      </tr>
+      <% }) %>
+    </tbody>
+  </table>
+  <% } %>
+
+  <% if (it.oneTimeLink) { %>
+  <div class="one-time">
+    <h2>一次性链接</h2>
+    <p>仅供本次展示，刷新或离开后不再显示。请立即复制并发送给目标管理员。</p>
+    <code class="link"><%= it.oneTimeLink %></code>
+  </div>
+  <% } %>
+  <p><a href="/admin/admins">返回管理员列表</a></p>
+</section>
