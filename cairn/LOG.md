@@ -2,6 +2,11 @@
 
 本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
 
+## 2026-12-21 · 完成 P0 Task 9：PostgreSQL OIDC 适配器
+
+- 新增 `src/modules/oidc/adapter.ts`：`createPostgresAdapter(pool)` 按模型返回 `Adapter`；`id_hash=sha256(id)`、payload 原样 JSONB、索引列兼容 camelCase/snake_case 并补充 provider 嵌套键（`sessionUid`、`session.uid`、`session.accountId`、`result.login.accountId`）；`find*/consume` 过滤过期；`consume` 原子标记 `consumed_at`，无行更新抛错；`find` 对已消费行附加 `consumed` 以支持库重放检测；`destroy` 按模型删除；`revokeByGrantId` 跨模型删除；`ReplayDetection.upsert` 原子 insert-if-absent，仅 `expires_at IS NOT NULL AND expires_at <= now()` 的过期行可覆盖，NULL 视为未过期冲突拒绝。
+- 新增 10 项集成测试（并发 consume 仅一次成功、并发 ReplayDetection 仅一次成功、过期过滤、索引提取、destroy/revoke）；完整 154/154 测试通过，`npm run typecheck`、`npm run lint` 通过；详见 `.superpowers/sdd/2026-12-20-sso-idp-p0/task-9-report.md`。
+
 ## 2026-12-21 · 完成 P0 Task 8：用户 SSO 会话账本与撤销原语
 
 - 新增 `src/modules/sessions/user-sessions.ts`：`UserSession`、`isUserSessionActive`（撤销/空闲/绝对超时，等于超时点视为过期）、`recordProviderSessionSaved`（首次固定 `created_at`/`absolute_expires_at`，冲突仅刷新 `last_seen_at`）、`touchUserSession`、`getUserSessionByProviderUid`、`listUserSessions`（`created_at DESC`，`activeOnly` 按注入 `now` 过滤）、`revokeSessionByUid`（撤销账本并删除对应 uid 的 Session/AuthorizationCode/Interaction，幂等无重复审计）、`revokeUserSessions`（撤销未撤销账本、删除该 `account_id` 全部 `oidc_models`，单条 `session.revoked` 审计 `{ count, reason }`）、`expireInactiveUserSessions`（事务内清理过期账本与对应 uid 模型，逐会话 `session.expired` 审计）。
