@@ -258,14 +258,14 @@ describe('group service', () => {
       pool,
       client.id,
       [
-        { subjectType: 'group', groupId: group.id },
-        { subjectType: 'group', groupId: other.id },
-        { subjectType: 'user', userId: bob.id },
+        { subjectType: 'group', groupId: group.id.toUpperCase() },
+        { subjectType: 'group', groupId: other.id.toUpperCase() },
+        { subjectType: 'user', userId: bob.id.toUpperCase() },
       ],
       systemActor,
     );
 
-    await deleteGroup(pool, group.id, systemActor);
+    await deleteGroup(pool, group.id.toUpperCase(), systemActor);
 
     await expect(getGroupWithMembers(pool, group.id)).rejects.toBeInstanceOf(GroupNotFoundError);
     const memberCount = await pool.query<{ count: number }>(
@@ -279,6 +279,12 @@ describe('group service', () => {
       { subjectType: 'group', subjectId: other.id },
       { subjectType: 'user', subjectId: bob.id },
     ]);
+    const rawAssignments = await pool.query<{ subject_id: string }>(
+      `SELECT subject_id FROM application_assignments
+        WHERE client_id = $1 ORDER BY subject_type, subject_id`,
+      [client.id],
+    );
+    expect(rawAssignments.rows.map((row) => row.subject_id)).toEqual([other.id, bob.id]);
 
     const audit = await listAudit(pool, { eventType: 'group.deleted', targetId: group.id });
     expect(audit.items).toHaveLength(1);

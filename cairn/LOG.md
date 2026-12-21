@@ -2,6 +2,12 @@
 
 本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
 
+## 2026-12-21 · 修复 Task 11 审阅问题：访问分配的 UUID 规范化与并发锁
+
+- `setClientAssignments` 的 group/user 存在性校验改为 `WHERE id = ANY($1::uuid[])` 并使用 `FOR KEY SHARE` 行锁，与 `deleteGroup` 的 `FOR UPDATE` 串行化，避免提交指向已删除分组的残留分配；恢复主键索引使用。
+- 分配输入与查询参数统一规范化为小写 UUID；`subject_id` 始终存规范小写；`deleteGroup` 也规范化 id 以匹配文本列 `subject_id` 清理；`listClientAssignments`/`canUserAccessClient` 使用小写 UUID 保持一致。
+- 新增聚焦测试：大写/混合 UUID 校验与规范化存储、非法 UUID 拒绝、与并发删除分组的锁串行化；聚焦 17/17 测试、`typecheck`、`lint` 通过；详见 `.superpowers/sdd/2026-12-20-sso-idp-p0/task-11-report.md`。
+
 ## 2026-12-21 · 完成 P0 Task 11：分组、应用访问分配与判定
 
 - 新增 `src/modules/groups/service.ts`：`Group`、`createGroup`/`updateGroup`/`deleteGroup`/`listGroups`/`getGroupWithMembers`/`addGroupMember`/`removeGroupMember`；名称 trim+非空+无控制字符校验，重名抛 `GroupConflictError`，重复成员抛 `GroupMemberConflictError`，不存在抛 `GroupNotFoundError`/`GroupMemberNotFoundError`；删除同事务级联成员并清理指向该分组的 `application_assignments`（`subject_type='group'`）；成员列表过滤软删除用户。

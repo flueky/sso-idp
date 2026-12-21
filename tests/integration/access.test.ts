@@ -242,6 +242,110 @@ describe('application access assignments', () => {
     await expect(listClientAssignments(pool, 'not-a-uuid')).resolves.toEqual([]);
   });
 
+  it('normalizes uppercase UUID inputs to canonical lowercase subject ids and keeps access consistent', async () => {
+    const alice = await createActiveUser(pool, 'alice@example.com', 'Alice');
+    const group = await createGroup(pool, { name: 'Engineering' }, systemActor);
+    const client = await createTestClient(pool);
+    await addGroupMember(pool, group.id.toUpperCase(), alice.id.toUpperCase(), systemActor);
+
+    await setClientAssignments(
+      pool,
+      client.id.toUpperCase(),
+      [
+        { subjectType: 'group', groupId: group.id.toUpperCase() },
+        { subjectType: 'user', userId: alice.id.toUpperCase() },
+      ],
+      systemActor,
+    );
+
+    const assignments = await listClientAssignments(pool, client.id.toUpperCase());
+    expect(assignments).toEqual([
+      { subjectType: 'group', subjectId: group.id },
+      { subjectType: 'user', subjectId: alice.id },
+    ]);
+    const rows = await pool.query<{ subject_type: string; subject_id: string }>(
+      `SELECT subject_type, subject_id FROM application_assignments
+        WHERE client_id = $1 ORDER BY subject_type, subject_id`,
+      [client.id],
+    );
+    expect(rows.rows).toEqual([
+      { subject_type: 'group', subject_id: group.id },
+      { subject_type: 'user', subject_id: alice.id },
+    ]);
+    expect(rows.rows.every((row) => row.subject_id === row.subject_id.toLowerCase())).toBe(true);
+
+    await expect(
+      canUserAccessClient(pool, alice.id.toUpperCase(), client.id.toUpperCase()),
+    ).resolves.toBe(true);
+
+    await expect(
+      setClientAssignments(
+        pool,
+        client.id,
+        [{ subjectType: 'group', groupId: 'ZZZZZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZZZZZZZZZ' }],
+        systemActor,
+      ),
+    ).rejects.toBeInstanceOf(AccessValidationError);
+    await expect(
+      setClientAssignments(
+        pool,
+        client.id,
+        [{ subjectType: 'user', userId: 'ABCDEFGH-1234-5678-90ab-cdef12345678' }],
+        systemActor,
+      ),
+    ).rejects.toBeInstanceOf(AccessValidationError);
+    await expect(listClientAssignments(pool, 'not-a-uuid')).resolves.toEqual([]);
+  });
+
+  it('serializes assignment validation with concurrent group deletion', async () => {
+    const group = await createGroup(pool, { name: 'Engineering' }, systemActor);
+    const client = await createTestClient(pool);
+    const holder = await pool.connect();
+    let settled = false;
+    let pending: Promise<void>;
+    try {
+      await holder.query('BEGIN');
+      await holder.query('SELECT id FROM groups WHERE id = $1 FOR UPDATE', [group.id]);
+
+      pending = setClientAssignments(
+        pool,
+        client.id,
+        [{ subjectType: 'group', groupId: group.id }],
+        systemActor,
+      );
+      void pending.then(
+        () => {
+          settled = true;
+        },
+        () => {
+          settled = true;
+        },
+      );
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(settled).toBe(false);
+
+      await holder.query(
+        `DELETE FROM application_assignments
+          WHERE subject_type = 'group' AND subject_id = $1`,
+        [group.id],
+      );
+      await holder.query('DELETE FROM groups WHERE id = $1', [group.id]);
+      await holder.query('COMMIT');
+
+      await expect(pending).rejects.toBeInstanceOf(GroupNotFoundError);
+    } finally {
+      await holder.query('ROLLBACK').catch(() => undefined);
+      holder.release();
+    }
+
+    await expect(listClientAssignments(pool, client.id)).resolves.toEqual([]);
+    const count = await pool.query<{ count: number }>(
+      'SELECT count(*)::int AS count FROM application_assignments WHERE client_id = $1',
+      [client.id],
+    );
+    expect(count.rows[0]?.count).toBe(0);
+  });
+
   it('validates client and subjects before replacing assignments and rolls back on failure', async () => {
     const alice = await createActiveUser(pool, 'alice@example.com', 'Alice');
     const deleted = await createActiveUser(pool, 'deleted@example.com', 'Deleted');

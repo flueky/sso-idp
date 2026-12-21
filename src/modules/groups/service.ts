@@ -299,22 +299,23 @@ export async function deleteGroup(pool: Db, id: string, actor: AuditActor): Prom
   if (!isUuid(id)) {
     throw new GroupNotFoundError();
   }
+  const normalizedId = id.toLowerCase();
   await runInTransaction(pool, async (client) => {
     const existingResult = await client.query<GroupRow>(
       `SELECT ${GROUP_COLUMNS} FROM groups WHERE id = $1 FOR UPDATE`,
-      [id],
+      [normalizedId],
     );
     const existingRow = existingResult.rows[0];
     if (!existingRow) {
       throw new GroupNotFoundError();
     }
     // ON DELETE CASCADE removes group_members.
-    await client.query('DELETE FROM groups WHERE id = $1', [id]);
+    await client.query('DELETE FROM groups WHERE id = $1', [normalizedId]);
     // application_assignments.subject_id is polymorphic (no FK); remove stale group grants.
     await client.query(
       `DELETE FROM application_assignments
         WHERE subject_type = 'group' AND subject_id = $1`,
-      [id],
+      [normalizedId],
     );
     await writeAudit(client, {
       eventType: 'group.deleted',

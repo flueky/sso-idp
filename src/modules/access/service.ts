@@ -66,14 +66,14 @@ function normalizeAssignments(assignments: readonly AssignmentInput[]): ClientAs
           throw new AccessValidationError('分组分配缺少有效的分组 ID');
         }
         subjectType = 'group';
-        subjectId = assignment.groupId;
+        subjectId = assignment.groupId.toLowerCase();
         break;
       case 'user':
         if (typeof assignment.userId !== 'string' || !isUuid(assignment.userId)) {
           throw new AccessValidationError('用户分配缺少有效的用户 ID');
         }
         subjectType = 'user';
-        subjectId = assignment.userId;
+        subjectId = assignment.userId.toLowerCase();
         break;
       default:
         throw new AccessValidationError('不支持的访问分配类型');
@@ -96,6 +96,7 @@ export async function setClientAssignments(
   if (!isUuid(clientDbId)) {
     throw new ClientNotFoundError();
   }
+  const normalizedClientDbId = clientDbId.toLowerCase();
   const normalized = normalizeAssignments(assignments);
   const groupIds = normalized
     .filter((item) => item.subjectType === 'group')
@@ -107,7 +108,7 @@ export async function setClientAssignments(
   await runInTransaction(pool, async (client) => {
     const clientResult = await client.query<{ id: string; client_id: string; name: string }>(
       'SELECT id, client_id, name FROM clients WHERE id = $1 FOR UPDATE',
-      [clientDbId],
+      [normalizedClientDbId],
     );
     const clientRow = clientResult.rows[0];
     if (!clientRow) {
@@ -115,11 +116,12 @@ export async function setClientAssignments(
     }
 
     if (groupIds.length > 0) {
+      // FOR KEY SHARE serializes with deleteGroup's FOR UPDATE lock on the same group row.
       const existingGroups = await client.query<{ id: string }>(
-        'SELECT id FROM groups WHERE id::text = ANY($1::text[])',
+        'SELECT id FROM groups WHERE id = ANY($1::uuid[]) FOR KEY SHARE',
         [groupIds],
       );
-      const found = new Set(existingGroups.rows.map((row) => row.id));
+      const found = new Set(existingGroups.rows.map((row) => row.id.toLowerCase()));
       if (groupIds.some((id) => !found.has(id))) {
         throw new GroupNotFoundError();
       }
@@ -127,10 +129,12 @@ export async function setClientAssignments(
 
     if (userIds.length > 0) {
       const existingUsers = await client.query<{ id: string }>(
-        'SELECT id FROM users WHERE id::text = ANY($1::text[]) AND deleted_at IS NULL',
+        `SELECT id FROM users
+          WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL
+          FOR KEY SHARE`,
         [userIds],
       );
-      const found = new Set(existingUsers.rows.map((row) => row.id));
+      const found = new Set(existingUsers.rows.map((row) => row.id.toLowerCase()));
       if (userIds.some((id) => !found.has(id))) {
         throw new UserNotFoundError();
       }
@@ -138,13 +142,15 @@ export async function setClientAssignments(
 
     const createdByAdminId = await resolveCreatedByAdminId(client, actor);
 
-    await client.query('DELETE FROM application_assignments WHERE client_id = $1', [clientDbId]);
+    await client.query('DELETE FROM application_assignments WHERE client_id = $1', [
+      normalizedClientDbId,
+    ]);
     for (const item of normalized) {
       await client.query(
         `INSERT INTO application_assignments
            (id, client_id, subject_type, subject_id, created_by_admin_id)
          VALUES ($1, $2, $3, $4, $5)`,
-        [randomUUID(), clientDbId, item.subjectType, item.subjectId, createdByAdminId],
+        [randomUUID(), normalizedClientDbId, item.subjectType, item.subjectId, createdByAdminId],
       );
     }
 
@@ -178,9 +184,9 @@ export async function listClientAssignments(
   }>(
     `SELECT subject_type, subject_id
        FROM application_assignments
-      WHERE client_id = $1
+      WHERE client_id = $1::uuid
       ORDER BY subject_type ASC, subject_id ASC`,
-    [clientDbId],
+    [clientDbId.toLowerCase()],
   );
   return result.rows.map((row) => ({
     subjectType: row.subject_type,
@@ -196,6 +202,8 @@ export async function canUserAccessClient(
   if (!isUuid(userId) || !isUuid(clientDbId)) {
     return false;
   }
+  const normalizedUserId = userId.toLowerCase();
+  const normalizedClientDbId = clientDbId.toLowerCase();
   const result = await db.query<{ allowed: boolean }>(
     `SELECT EXISTS (
        SELECT 1
@@ -214,7 +222,7 @@ export async function canUserAccessClient(
             OR (a.subject_type = 'group' AND gm.user_id IS NOT NULL)
           )
      ) AS allowed`,
-    [clientDbId, userId],
+    [normalizedClientDbId, normalizedUserId],
   );
   return result.rows[0]?.allowed === true;
 }
