@@ -2,6 +2,12 @@
 
 本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
 
+## 2026-12-21 · 完成 P0 Task 8：用户 SSO 会话账本与撤销原语
+
+- 新增 `src/modules/sessions/user-sessions.ts`：`UserSession`、`isUserSessionActive`（撤销/空闲/绝对超时，等于超时点视为过期）、`recordProviderSessionSaved`（首次固定 `created_at`/`absolute_expires_at`，冲突仅刷新 `last_seen_at`）、`touchUserSession`、`getUserSessionByProviderUid`、`listUserSessions`（`created_at DESC`，`activeOnly` 按注入 `now` 过滤）、`revokeSessionByUid`（撤销账本并删除对应 uid 的 Session/AuthorizationCode/Interaction，幂等无重复审计）、`revokeUserSessions`（撤销未撤销账本、删除该 `account_id` 全部 `oidc_models`，单条 `session.revoked` 审计 `{ count, reason }`）、`expireInactiveUserSessions`（事务内清理过期账本与对应 uid 模型，逐会话 `session.expired` 审计）。
+- 所有时间边界比较使用传入 `now`（Date）参数，不依赖数据库 `now()`；审计仅写白名单元数据，无敏感值。
+- 新增 7 项集成测试；完整 16 文件 144/144 测试通过，`npm run typecheck`、`npm run lint` 通过；详见 `.superpowers/sdd/2026-12-20-sso-idp-p0/task-8-report.md`。
+
 ## 2026-12-21 · 修复 Task 7 审阅问题：无密码管理员状态转换与 last-admin 不变式
 
 - `setAdminDisabled` 仅允许 `status='active'` 禁用（pending/disabled 抛 `AdminStateError`）；仅允许 `status='disabled'` 且 `password_hash IS NOT NULL` 启用，杜绝待激活→禁用→启用的无密码 active 超管。
