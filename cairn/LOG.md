@@ -2,6 +2,14 @@
 
 本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
 
+## 2026-12-21 · 完成 P0 Task 10：客户端登记、secret 加密轮换与 Provider 元数据
+
+- 新增 `src/modules/clients/service.ts`：`ClientType`/`Scope`/`ClientRecord`/`ProviderClientLoad`；`createClient`、`getClientByDbId`、`getClientByOauthClientId`、`listClients`、`updateClient`、`rotateClientSecret`、`setClientStatus`、`deleteClient`、`loadProviderClient`；参数化 SQL 与事务。
+- 规则：`clientId=app_`+16B base64url；web secret=`sec_`+32B base64url，仅存 `encryptSecret` 密文与 `sha256(secret).hex` 前 16 位 fingerprint；密钥轮换同事务旧 active 行置 `revoked`（`revoked_at=now()`）并插入新 active 行；spa/native 无 secret 且固定 `token_endpoint_auth_method='none'`；scopes 去重、必含 openid、仅三者子集；redirect URIs 非空去重、绝对 http/https、无 fragment/凭证。
+- `loadProviderClient` 仅返回 active 客户端，web 解密 active secret，metadata 含 `grant_types:['authorization_code']`、`response_types:['code']`、`id_token_signed_response_alg:'RS256'`、`require_auth_time:true`；public 客户端不含 `client_secret` 且 `application_type` 按 spa→web、native→native 映射。
+- 审计事件 `client.created/updated/secret_rotated/status_changed/deleted`（`targetId`=内部 UUID，`client_id`=OAuth client_id；metadata 仅安全标识/fingerprint，无 secret 明文）；在 `audit/service.ts` 白名单最小新增 `clientType`。
+- 新增 16 项测试（单元 7 + 集成 9）；完整 19 文件 170/170 测试通过，`npm run typecheck`、`npm run lint` 通过；详见 `.superpowers/sdd/2026-12-20-sso-idp-p0/task-10-report.md`。
+
 ## 2026-12-21 · 完成 P0 Task 9：PostgreSQL OIDC 适配器
 
 - 新增 `src/modules/oidc/adapter.ts`：`createPostgresAdapter(pool)` 按模型返回 `Adapter`；`id_hash=sha256(id)`、payload 原样 JSONB、索引列兼容 camelCase/snake_case 并补充 provider 嵌套键（`sessionUid`、`session.uid`、`session.accountId`、`result.login.accountId`）；`find*/consume` 过滤过期；`consume` 原子标记 `consumed_at`，无行更新抛错；`find` 对已消费行附加 `consumed` 以支持库重放检测；`destroy` 按模型删除；`revokeByGrantId` 跨模型删除；`ReplayDetection.upsert` 原子 insert-if-absent，仅 `expires_at IS NOT NULL AND expires_at <= now()` 的过期行可覆盖，NULL 视为未过期冲突拒绝。

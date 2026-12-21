@@ -72,6 +72,7 @@ const ALLOWED_METADATA_KEYS = new Set([
   'name',
   'groupName',
   'clientName',
+  'clientType',
   'status',
   'role',
   'subjectType',
