@@ -2,6 +2,13 @@
 
 本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
 
+## 2026-12-21 · 修复 Task 17 审阅 Important：compose 弱默认口令与数据库端口默认暴露
+
+- `compose.yaml` 的 `POSTGRES_PASSWORD` 改为 `${POSTGRES_PASSWORD:?...}` 必填失败形式，移除弱默认值；未设置/空值直接让 `docker compose config`/`up` 报错。
+- 默认移除 postgres 的宿主端口映射；新增可选 `compose.db-port.yaml`，仅在显式叠加且设置 `POSTGRES_PORT` 时映射到 `127.0.0.1:<POSTGRES_PORT>`。`.env.example` 与 `docs/运行维护.md` 同步说明。
+- 验证：未设/空口令均 exit 1 且提示明确；设强测试口令后 config 通过且 postgres 无 ports；覆盖文件无 `POSTGRES_PORT` 失败、设 5433 成功且绑定 127.0.0.1；`bash -n`、`npm run build` 通过。未启动生产 compose、未触碰真实数据。
+- 详见 `.superpowers/sdd/2026-12-20-sso-idp-p0/task-17-report.md` 修复报告章节。
+
 ## 2026-12-21 · 完成 P0 Task 17：容器化、迁移 CLI、备份恢复与运维文档
 
 - 新增 `src/cli/migrate.ts` 与 `db:migrate` 脚本；`Dockerfile`（多阶段、非 root、HEALTHCHECK `/health/ready`）、`.dockerignore`、`compose.yaml`（app + postgres，8080/5432 与测试 5433 错开，先迁移后启动，不预置管理员/密钥）。

@@ -1,0 +1,7 @@
+# 可选覆盖文件：仅在确实需要从宿主机直连 PostgreSQL 时使用。
+# 用法：POSTGRES_PORT=<宿主端口> docker compose -f compose.yaml -f compose.db-port.yaml up -d
+# 未设置 POSTGRES_PORT 时本覆盖文件会直接失败，不存在默认端口；映射只绑定 127.0.0.1。
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:?启用数据库端口映射时必须设置 POSTGRES_PORT（例如 5432）}:5432"

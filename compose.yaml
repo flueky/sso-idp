@@ -7,13 +7,13 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-sso}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_in_env_file}
+      # 必填且不得留空：没有弱默认值，未设置或空值直接让编排失败。
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?必须在 .env 中设置 POSTGRES_PASSWORD（不得留空，且必须使用强口令）}
       POSTGRES_DB: ${POSTGRES_DB:-sso}
     volumes:
       - pgdata:/var/lib/postgresql/data
-    ports:
-      # 仅当需要从宿主机直连数据库时开放；生产环境建议移除此映射。
-      - "${POSTGRES_PORT:-5432}:5432"
+    # 默认不发布数据库端口到宿主网络。确需直连时显式叠加 compose.db-port.yaml
+    # 并设置 POSTGRES_PORT（映射绑定到 127.0.0.1），不要在默认编排中开放。
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 5s
