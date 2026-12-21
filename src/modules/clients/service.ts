@@ -780,7 +780,9 @@ export async function loadProviderClient(
   let tokenEndpointAuthMethod: TokenEndpointAuthMethod;
   if (client.clientType === 'web') {
     if (row.secret_ciphertext === null) {
-      throw new Error('active client secret is missing');
+      // A confidential client without an active secret cannot authenticate. Present it as
+      // unknown to oidc-provider (invalid_client) instead of leaking a raw Error as 500.
+      return undefined;
     }
     clientSecret = decryptSecret(encryptionKey, row.secret_ciphertext);
     tokenEndpointAuthMethod =

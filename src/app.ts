@@ -5,13 +5,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fastifyCookie from '@fastify/cookie';
 import fastifyFormbody from '@fastify/formbody';
+import fastifyHelmet from '@fastify/helmet';
 import fastifyMiddie from '@fastify/middie';
 import fastifyStatic from '@fastify/static';
 import fastifyView from '@fastify/view';
 import { Eta } from 'eta';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
-import type { AppConfig } from './config.js';
+import { isSecureIssuer, type AppConfig } from './config.js';
 import { checkDatabaseReady } from './db/pool.js';
 import { registerAdminAdminRoutes } from './modules/admin/admins.js';
 import { registerAdminAuditRoutes } from './modules/admin/audit.js';
@@ -36,6 +37,8 @@ export interface BuildAppOptions {
   encryptionKey?: Buffer;
   cookieSigningKey?: Buffer;
   runtime?: OidcRuntime;
+  /** Test seam: captures the app logger (including its redaction) without touching stdout. */
+  logStream?: { write(chunk: string): void };
 }
 
 const REDACT_PATHS = [
@@ -129,6 +132,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     logger: {
       level: config.logLevel,
       redact: REDACT_PATHS,
+      ...(options.logStream !== undefined ? { stream: options.logStream } : {}),
     },
     trustProxy: config.trustedProxies.length > 0 ? config.trustedProxies : false,
     genReqId: (request) => {
@@ -140,8 +144,36 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     },
   });
 
+  // OIDC failure events are emitted outside a request lifecycle; route them through the same
+  // pino logger (and therefore the same redaction paths and level) as request logs.
+  runtime?.setLogger(app.log);
+
   app.addHook('onRequest', async (request, reply) => {
     reply.header('x-request-id', request.id);
+  });
+
+  const secureIssuer = isSecureIssuer(config.issuer);
+  await app.register(fastifyHelmet, {
+    global: true,
+    contentSecurityPolicy: {
+      useDefaults: true,
+      directives: {
+        'default-src': ["'self'"],
+        'base-uri': ["'self'"],
+        'form-action': ["'self'"],
+        'frame-ancestors': ["'none'"],
+        'object-src': ["'none'"],
+        'script-src': ["'self'"],
+        'style-src': ["'self'"],
+        'img-src': ["'self'", 'data:'],
+        'font-src': ["'self'", 'data:'],
+      },
+    },
+    xFrameOptions: { action: 'deny' },
+    referrerPolicy: { policy: 'no-referrer' },
+    hsts: secureIssuer
+      ? { maxAge: 31_536_000, includeSubDomains: true, preload: false }
+      : false,
   });
 
   app.setErrorHandler((error: FastifyError, request, reply) => {

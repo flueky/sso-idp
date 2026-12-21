@@ -52,6 +52,7 @@ function splitOverrides(overrides: ConfigOverrides): {
 export async function createTestApp(
   pool: Pool,
   configOverrides: ConfigOverrides = {},
+  options: { logStream?: { write(chunk: string): void } } = {},
 ): Promise<TestAppContext> {
   await migrate(pool);
   const { env, direct } = splitOverrides(configOverrides);
@@ -73,6 +74,7 @@ export async function createTestApp(
     encryptionKey,
     cookieSigningKey,
     runtime,
+    ...(options.logStream !== undefined ? { logStream: options.logStream } : {}),
   });
 
   return { app, runtime, config, encryptionKey, cookieSigningKey };

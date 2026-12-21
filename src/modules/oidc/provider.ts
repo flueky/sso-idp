@@ -10,7 +10,7 @@ import Provider, {
   type ResourceServer,
 } from 'oidc-provider';
 import type { Pool } from 'pg';
-import type { AppConfig } from '../../config.js';
+import { isSecureIssuer, type AppConfig } from '../../config.js';
 import { canUserAccessClient } from '../access/service.js';
 import { getUserById } from '../accounts/users.js';
 import { getClientByOauthClientId, loadProviderClient } from '../clients/service.js';
@@ -27,11 +27,17 @@ import { buildUserClaims, userinfoResource } from './claims.js';
 
 export { userinfoResource };
 
+/** Minimal pino-compatible surface; supplied by the app so OIDC events share log redaction. */
+export interface OidcLogger {
+  warn(obj: Record<string, unknown>, msg: string): void;
+}
+
 export interface OidcRuntime {
   provider: Provider;
   userinfoResource: string;
   invalidateClient(oauthClientId: string): void;
   reloadSettings(): Promise<void>;
+  setLogger(logger: OidcLogger): void;
 }
 
 export interface CreateOidcRuntimeDeps {
@@ -77,12 +83,13 @@ export async function waitForOidcPending(runtime: OidcRuntime): Promise<void> {
 }
 
 function logOidcFailure(
+  logger: OidcLogger | undefined,
   config: AppConfig,
   event: string,
   ctx: KoaContextWithOIDC | undefined,
   error: unknown,
 ): void {
-  if (config.logLevel === 'silent') {
+  if (config.logLevel === 'silent' || logger === undefined) {
     return;
   }
   const record: Record<string, unknown> = { event };
@@ -99,7 +106,9 @@ function logOidcFailure(
   if (error instanceof Error) {
     record.name = error.name;
   }
-  console.warn(JSON.stringify(record));
+  // Only fixed, non-sensitive fields are logged, and always through the app's pino logger so
+  // redaction, log level and structured output stay consistent with request logs.
+  logger.warn(record, 'oidc operation failed');
 }
 
 function readRawScopeTokens(ctx: KoaContextWithOIDC): string[] {
@@ -237,8 +246,9 @@ export async function createOidcRuntime(
   const { config, pool, encryptionKey, cookieSigningKey } = deps;
   const issuer = config.issuer;
   const resource = userinfoResource(issuer);
-  const secureCookies = issuer.startsWith('https://');
+  const secureCookies = isSecureIssuer(issuer);
 
+  let oidcLogger: OidcLogger | undefined;
   let currentSettings: SecuritySettings = await getSettings(pool);
   const ttlCache = new Map<string, CachedClientTtl>();
   const jwks = await getProviderJwks(pool, encryptionKey);
@@ -609,7 +619,7 @@ export async function createOidcRuntime(
         userId: accountId,
       });
     })().catch((error: unknown) => {
-      logOidcFailure(config, 'session.saved', undefined, error);
+      logOidcFailure(oidcLogger, config,'session.saved', undefined, error);
     });
     trackPending(provider, operation);
   });
@@ -620,17 +630,17 @@ export async function createOidcRuntime(
       return;
     }
     const operation = touchUserSession(pool, uid).catch((error: unknown) => {
-      logOidcFailure(config, 'authorization.success', ctx, error);
+      logOidcFailure(oidcLogger, config,'authorization.success', ctx, error);
     });
     trackPending(provider, operation);
   });
 
   provider.on('grant.error', (ctx, error) => {
-    logOidcFailure(config, 'grant.error', ctx, error);
+    logOidcFailure(oidcLogger, config,'grant.error', ctx, error);
   });
 
   provider.on('authorization.error', (ctx, error) => {
-    logOidcFailure(config, 'authorization.error', ctx, error);
+    logOidcFailure(oidcLogger, config,'authorization.error', ctx, error);
   });
 
   return {
@@ -647,6 +657,9 @@ export async function createOidcRuntime(
     },
     async reloadSettings(): Promise<void> {
       currentSettings = await getSettings(pool);
+    },
+    setLogger(logger: OidcLogger): void {
+      oidcLogger = logger;
     },
   };
 }

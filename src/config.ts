@@ -23,6 +23,11 @@ export class ConfigError extends Error {
   }
 }
 
+/** Scheme comparison via URL so uppercase schemes such as HTTPS:// are handled correctly. */
+export function isSecureIssuer(issuer: string): boolean {
+  return new URL(issuer).protocol === 'https:';
+}
+
 const NODE_ENVS = ['production', 'development', 'test'] as const;
 const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
 

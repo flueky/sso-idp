@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Interaction } from 'oidc-provider';
 import type { Pool } from 'pg';
-import type { AppConfig } from '../../config.js';
+import { isSecureIssuer, type AppConfig } from '../../config.js';
 import { authenticateUser } from '../accounts/authenticate.js';
 import { writeAudit } from '../audit/service.js';
 import { canUserAccessClient } from '../access/service.js';
@@ -44,7 +44,7 @@ function serializeCsrfCookie(value: string, config: AppConfig): string {
     'HttpOnly',
     'SameSite=Lax',
   ];
-  if (config.issuer.startsWith('https://')) {
+  if (isSecureIssuer(config.issuer)) {
     attributes.push('Secure');
   }
   return attributes.join('; ');

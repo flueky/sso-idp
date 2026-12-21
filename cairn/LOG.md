@@ -2,6 +2,13 @@
 
 本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
 
+## 2026-12-21 · 完成 P0 Task 19：安全收口与 P0 验收对照
+
+- 新增 `tests/security/hardening.test.ts`（11 项）：安全响应头/CSP、HTTPS 与 HTTP 双模式 Cookie、大写 scheme、CSRF 403、开放重定向、管理员隔离、P1 404/Discovery、错误响应与 pino redact、secret 一次性展示与 DB 无明文。
+- 安全修复：全局 helmet；统一 `isSecureIssuer`；web 客户端缺 active secret 返回 `invalid_client` 而非 500；OIDC 事件日志改走 app pino；测试源码纳入 `typecheck`；清理互操作死代码；修正备份/快速开始文档措辞。
+- 验证：`npm test` 299/299、`typecheck`/`lint`/`build` 通过、`test:e2e` 2/2、`test:interop` 退出码 0、`npm audit --audit-level=high` 0 漏洞。Python 互操作因无解释器未运行，记待办。
+- 验收台账 `docs/验收对照.md` 逐条登记 §12 与 Deferred Minor triage；详见 `.superpowers/sdd/2026-12-20-sso-idp-p0/task-19-report.md`。
+
 ## 2026-12-21 · 完成 P0 Task 18：浏览器 E2E、跨语言互操作与重启持久化验收
 
 - 新增 `playwright.config.ts`（chromium、workers=1、webServer 自启本地 app+测试库，`E2E_BASE_URL` 可复用外部实例）、E2E harness 与两个 spec：管理员 bootstrap→激活→登录→分组/用户/客户端/分配/激活→OIDC 回跳取 code→禁用拒绝→审计检索；账户门户会话查看/撤销、改密失效、退出清 Cookie。

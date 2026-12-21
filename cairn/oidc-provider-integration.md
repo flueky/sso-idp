@@ -36,3 +36,5 @@ authoring_mode: ai_generated
 - **v9 无 `provider.Client.cacheClear`**：客户端更新/失效以每次 `Client.find` 走 adapter 重新 `loadProviderClient` + 自维护 TTL Map 为准（dynamicClients LRU 按 metadata hash 索引，旧条目不会被复用）；`invalidateClient` 只在方法存在时调用。
 - **错误响应位置**：`response_type=token` 被拒时 v9 将 `error=unsupported_response_type` 放 fragment（`#...`），不是 query；`offline_access` 默认会被静默剥离，Task 12 在资源解析钩子检查原始 scope 并以 `invalid_scope` 拒绝。
 - **`openid-client` 规范化**：`authorizationCodeGrant` 返回的 `token_type` 为小写 `bearer`（RFC 6749 §7.1），原始 token 端点响应仍为 `Bearer`；测试断言原始响应用 raw fetch，SDK 验证用 openid-client。
+- **客户端适配器缺 active secret 不能抛裸 Error**：`loadProviderClient` 对 web 客户端但无 active secret 若 `throw new Error(...)`，会被 provider 映射为 500 `server_error`；应返回 `undefined`，让 provider 返回标准 401 `invalid_client`（Task 19 修复并加测试）。
+- **provider 事件日志必须注入 app pino**：`grant.error`/`authorization.error`/`session.saved` 等事件不在请求生命周期内，用 `console.warn` 会绕开 pino redact 与日志级别；通过 `OidcRuntime.setLogger(app.log)` 注入同一 logger，记录只含固定非敏感字段（Task 19 修复并加测试）。

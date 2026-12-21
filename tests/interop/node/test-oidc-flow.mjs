@@ -1,4 +1,4 @@
-/* global URL, URLSearchParams, Headers, fetch, setTimeout, clearTimeout, console, process, Buffer */
+/* global URL, URLSearchParams, Headers, fetch, console, process, Buffer */
 /**
  * Node 跨语言互操作验收：以真实 HTTP 客户端（openid-client）走完 discovery → 授权 →
  * 自动登录表单 → PKCE token 交换 → ID Token/JWKS 校验 → UserInfo。
@@ -44,38 +44,16 @@ function reservePort() {
 
 function startCallbackServer() {
   return new Promise((resolve, reject) => {
-    const server = createServer((req, res) => {
-      const url = new URL(req.url ?? '/', `http://${req.headers.host ?? '127.0.0.1'}`);
+    const server = createServer((_req, res) => {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
       res.end('<!doctype html><html><body>callback received</body></html>');
-      if (waiter) {
-        const resolveWaiter = waiter;
-        waiter = null;
-        resolveWaiter(url);
-      }
-      received = url;
     });
-    let waiter = null;
-    let received = null;
     server.once('error', reject);
     server.listen(0, '127.0.0.1', () => {
       const port = server.address().port;
       resolve({
         origin: `http://127.0.0.1:${port}`,
         redirectUri: `http://127.0.0.1:${port}/callback`,
-        waitForCallback(timeoutMs = 10_000) {
-          if (received) return Promise.resolve(received);
-          return new Promise((resolveWaiter, rejectWaiter) => {
-            const timer = setTimeout(() => {
-              waiter = null;
-              rejectWaiter(new Error('callback not received'));
-            }, timeoutMs);
-            waiter = (url) => {
-              clearTimeout(timer);
-              resolveWaiter(url);
-            };
-          });
-        },
         close: () => new Promise((resolveClose, rejectClose) => {
           server.close((error) => (error ? rejectClose(error) : resolveClose()));
         }),
