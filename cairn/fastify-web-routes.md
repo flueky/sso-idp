@@ -27,3 +27,4 @@ authoring_mode: ai_generated
 - **测试断言要与简报边界一致**：简报规定门户会话只要求用户 active 且未删除；额外断言“锁定用户失效”会与实现契约不符。应按契约删减断言，而不是反向扩大实现范围。
 - **ETA `layout()` 路径相对当前模板目录**：在 `src/templates/admin/*.ejs` 内写 `layout('admin/layout.ejs')` 会解析为 `src/templates/admin/admin/layout.ejs` 并抛 `EtaFileResolutionError`（Task 14 实测）。同目录布局应写 `layout('layout.ejs')`。
 - **视图 data 的 `status` 键会被当成 HTTP 状态码**：若统一渲染函数用 `options.status ?? 200` 设置响应码，列表筛选参数也命名为 `status` 会导致 `FST_ERR_BAD_STATUS_CODE`（空字符串）。筛选字段应改名（如 `statusFilter`），与 HTTP 状态字段分离。
+- **管理台一次性值与重定向都要 no-store**：一次性 secret/链接页面由 `renderAdminPage` 统一 `preparePage`；POST 成功后的 303 重定向分支也必须显式 `preparePage(reply)`，否则 `Cache-Control` 缺失（Task 15 实测约定）。管理员视图数据只投影 `{id, email, displayName, role, status}`，不把 `passwordHash` 传入模板。

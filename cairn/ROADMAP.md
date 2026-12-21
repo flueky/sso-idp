@@ -1,6 +1,6 @@
 # sso-idp 路线图
 
-**当前重点**：按 P0 分步实施计划推进实现（Task 1 工程基础与配置、Task 2 数据库迁移/系统设置/就绪检查、Task 3 安全原语/一次性令牌/审计、Task 4 签名密钥与 JWKS、Task 5 用户目录与账号生命周期、Task 6 用户密码认证/锁定/限速、Task 7 管理员初始化/认证与会话、Task 8 用户 SSO 会话账本与撤销原语、Task 9 PostgreSQL OIDC 适配器、Task 10 客户端登记/secret 加密轮换与 Provider 元数据、Task 11 分组与访问分配、Task 12 OIDC Provider/JWT Access Token/自建 UserInfo/登录交互、Task 13 用户激活/密码重置与 /account 自助门户、Task 14 管理控制台基础已完成）。
+**当前重点**：按 P0 分步实施计划推进实现（Task 1 工程基础与配置、Task 2 数据库迁移/系统设置/就绪检查、Task 3 安全原语/一次性令牌/审计、Task 4 签名密钥与 JWKS、Task 5 用户目录与账号生命周期、Task 6 用户密码认证/锁定/限速、Task 7 管理员初始化/认证与会话、Task 8 用户 SSO 会话账本与撤销原语、Task 9 PostgreSQL OIDC 适配器、Task 10 客户端登记/secret 加密轮换与 Provider 元数据、Task 11 分组与访问分配、Task 12 OIDC Provider/JWT Access Token/自建 UserInfo/登录交互、Task 13 用户激活/密码重置与 /account 自助门户、Task 14 管理控制台基础、Task 15 管理控制台客户端/访问分配/会话/设置/密钥/管理员已完成）。
 
 ## 里程碑
 

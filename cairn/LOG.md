@@ -2,6 +2,13 @@
 
 本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
 
+## 2026-12-21 · 完成 P0 Task 15：管理控制台客户端、访问分配、会话、设置、密钥与管理员
+
+- 新增 `src/modules/admin/{clients,sessions,settings,keys,admins}.ts` 与 8 个 `src/templates/admin/*.ejs`；`src/app.ts` 统一注册，所有 POST 走既有 CSRF 守卫，页面与 303 重定向均 no-store。
+- 客户端一次性 secret、ROTATE/DELETE 二次确认、更新/状态/删除/轮换后 `runtime.invalidateClient`；会话列表与撤销（`admin_revoked`）；设置更新 `runtime.reloadSettings()`；密钥仅生成 `next`（重启生效、不导出私钥）；管理员 CREATE 确认、重置链接、改密撤销会话并清 Cookie。
+- `renderAdminPage` 改为显式投影管理员字段，不再把 `passwordHash` 交给模板；审计仅白名单键，无 secret/密码/令牌/私钥。
+- 新增 4 个测试文件并在 `admin-sessions.test.ts` 追加控制台测试；完整 34 文件 277/277 测试、`typecheck`、`lint`、`build` 通过；详见 `.superpowers/sdd/2026-12-20-sso-idp-p0/task-15-report.md`。
+
 ## 2026-12-21 · 完成 P0 Task 14：管理控制台基础（管理员登录、用户与分组）
 
 - 新增 `src/modules/admin/{session-guard,views,auth,users,groups}.ts` 与 9 个 `src/templates/admin/*.ejs`；`sso_admin_session`（Path=/admin）守卫统一校验 CSRF（POST 失败 403）与会话，公开页仅登录/管理员激活/重置。
