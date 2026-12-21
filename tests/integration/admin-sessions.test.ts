@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -13,7 +13,19 @@ import {
   revokeAllAdminSessions,
 } from '../../src/modules/admins/sessions.js';
 import { listAudit, type AuditActor } from '../../src/modules/audit/service.js';
+import {
+  listUserSessions,
+  recordProviderSessionSaved,
+} from '../../src/modules/sessions/user-sessions.js';
+import { createTestApp, type TestAppContext } from '../helpers/app.js';
 import { createTestPool, resetTestDatabase } from '../helpers/db.js';
+import {
+  createInjectFetch,
+  parseLoginForm,
+  seedUser,
+  TestBrowser,
+  type BrowserResponse,
+} from '../helpers/oidc.js';
 
 const systemActor: AuditActor = { type: 'system', id: null };
 const PASSWORD = 'Admin-Password-123456';
@@ -332,5 +344,146 @@ describe('admin sessions', () => {
       actor,
     );
     expect(unknown).toBe(0);
+  });
+});
+
+describe('admin console user session management', () => {
+  const BASE = 'https://idp.test';
+  const CONSOLE_PASSWORD = 'Admin-Password-123456';
+  const USER_PASSWORD = 'User-Password-123456';
+  let pool: Pool;
+  let ctx: TestAppContext;
+  let browser: TestBrowser;
+
+  function csrfOf(html: string): string {
+    const match = /name="_csrf"\s+value="([^"]+)"/.exec(html);
+    if (!match) throw new Error('csrf field not found');
+    return match[1]!;
+  }
+
+  async function loginAdmin(): Promise<BrowserResponse> {
+    const page = await browser.request(`${BASE}/admin/login`);
+    expect(page.status).toBe(200);
+    const form = parseLoginForm(page.body);
+    return browser.postForm(new URL(form.action, BASE).href, {
+      _csrf: form.csrf,
+      email: 'root@example.com',
+      password: CONSOLE_PASSWORD,
+    });
+  }
+
+  beforeAll(async () => {
+    pool = await createTestPool();
+  });
+
+  beforeEach(async () => {
+    await resetTestDatabase(pool);
+    const issued = await bootstrapFirstAdmin(pool, 'root@example.com', systemActor);
+    await activateAdminWithToken(pool, issued.token, CONSOLE_PASSWORD, systemActor);
+    ctx = await createTestApp(pool);
+    browser = new TestBrowser(createInjectFetch(ctx.app));
+    expect((await loginAdmin()).status).toBe(303);
+  });
+
+  afterEach(async () => {
+    await ctx.app.close();
+    await resetTestDatabase(pool);
+  });
+
+  afterAll(async () => {
+    await pool.end();
+  });
+
+  it('lists ledger sessions and revokes only the selected one with admin_revoked', async () => {
+    const first = await seedUser(pool, { email: 'first@example.com', password: USER_PASSWORD });
+    const second = await seedUser(pool, { email: 'second@example.com', password: USER_PASSWORD });
+    await recordProviderSessionSaved(pool, {
+      providerUid: 'console-uid-1',
+      userId: first.user.id,
+      ip: '203.0.113.11',
+      userAgent: 'UA/1',
+    });
+    await recordProviderSessionSaved(pool, {
+      providerUid: 'console-uid-2',
+      userId: second.user.id,
+      ip: '203.0.113.12',
+      userAgent: 'UA/2',
+    });
+
+    const page = await browser.request(`${BASE}/admin/sessions`);
+    expect(page.status).toBe(200);
+    expect(page.headers.get('cache-control')).toBe('no-store');
+    expect(page.body).toContain('first@example.com');
+    expect(page.body).toContain('second@example.com');
+    expect(page.body).toContain('console-uid-1');
+
+    const revoked = await browser.postForm(`${BASE}/admin/sessions/console-uid-1/revoke`, {
+      _csrf: csrfOf(page.body),
+    });
+    expect(revoked.status).toBe(303);
+    expect(revoked.headers.get('location')).toBe('/admin/sessions');
+    expect(revoked.headers.get('cache-control')).toBe('no-store');
+
+    const sessions = await listUserSessions(pool);
+    expect(sessions.find((session) => session.providerUid === 'console-uid-1')?.revokedAt).not.toBeNull();
+    expect(sessions.find((session) => session.providerUid === 'console-uid-1')?.revokeReason).toBe(
+      'admin_revoked',
+    );
+    expect(sessions.find((session) => session.providerUid === 'console-uid-2')?.revokedAt).toBeNull();
+
+    const audit = await listAudit(pool, { eventType: 'session.revoked' });
+    expect(audit.items).toHaveLength(1);
+    expect(audit.items[0]!.metadata.reason).toBe('admin_revoked');
+
+    const filtered = await browser.request(`${BASE}/admin/sessions?active=1&q=second@example.com`);
+    expect(filtered.status).toBe(200);
+    expect(filtered.body).toContain('second@example.com');
+    expect(filtered.body).not.toContain('first@example.com');
+  });
+
+  it('revokes all sessions for one user and rejects a POST without CSRF', async () => {
+    const seeded = await seedUser(pool, { email: 'bulk@example.com', password: USER_PASSWORD });
+    await recordProviderSessionSaved(pool, {
+      providerUid: 'bulk-uid-1',
+      userId: seeded.user.id,
+    });
+    await recordProviderSessionSaved(pool, {
+      providerUid: 'bulk-uid-2',
+      userId: seeded.user.id,
+    });
+    await pool.query(
+      `INSERT INTO oidc_models (model, id_hash, uid, account_id, payload, expires_at)
+       VALUES ('Session', $1, 'bulk-uid-1', $2, '{}'::jsonb, now() + interval '1 hour')`,
+      [randomUUID(), seeded.user.id],
+    );
+
+    const page = await browser.request(`${BASE}/admin/sessions`);
+    const missing = await browser.postForm(
+      `${BASE}/admin/users/${seeded.user.id}/sessions/revoke`,
+      {},
+    );
+    expect(missing.status).toBe(403);
+
+    const revoked = await browser.postForm(
+      `${BASE}/admin/users/${seeded.user.id}/sessions/revoke`,
+      { _csrf: csrfOf(page.body) },
+    );
+    expect(revoked.status).toBe(303);
+    expect(revoked.headers.get('location')).toBe('/admin/sessions');
+
+    const sessions = await listUserSessions(pool, { userId: seeded.user.id });
+    expect(sessions).toHaveLength(2);
+    expect(sessions.every((session) => session.revokedAt !== null)).toBe(true);
+    expect(sessions.every((session) => session.revokeReason === 'admin_revoked')).toBe(true);
+    const models = await pool.query('SELECT 1 FROM oidc_models WHERE account_id = $1', [
+      seeded.user.id,
+    ]);
+    expect(models.rows).toHaveLength(0);
+    const audit = await listAudit(pool, {
+      eventType: 'session.revoked',
+      targetId: seeded.user.id,
+    });
+    expect(audit.items).toHaveLength(1);
+    expect(audit.items[0]!.metadata).toMatchObject({ count: 2, reason: 'admin_revoked' });
   });
 });

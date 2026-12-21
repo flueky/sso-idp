@@ -1,0 +1,56 @@
+<% layout('layout.ejs') %>
+<% if (it.mode === 'new') { %>
+<section class="panel">
+  <h1>新建客户端</h1>
+  <p class="muted">Web 客户端会自动生成 secret；SPA / Native 为公共客户端，不生成 secret。</p>
+  <form method="post" action="/admin/clients" class="stack">
+    <input type="hidden" name="<%= it.csrfFieldName %>" value="<%= it.csrfToken %>">
+    <label for="name">名称</label>
+    <input id="name" name="name" type="text" required>
+    <label for="description">描述</label>
+    <input id="description" name="description" type="text">
+    <label for="clientType">类型</label>
+    <select id="clientType" name="clientType">
+      <option value="web">web（机密客户端）</option>
+      <option value="spa">spa（公共客户端）</option>
+      <option value="native">native（公共客户端）</option>
+    </select>
+    <label for="tokenEndpointAuthMethod">令牌端点认证方式</label>
+    <select id="tokenEndpointAuthMethod" name="tokenEndpointAuthMethod">
+      <option value="client_secret_basic">client_secret_basic</option>
+      <option value="client_secret_post">client_secret_post</option>
+      <option value="none">none（公共客户端）</option>
+    </select>
+    <label for="redirectUris">Redirect URIs（每行一个）</label>
+    <textarea id="redirectUris" name="redirectUris" rows="3" required></textarea>
+    <label for="scopes">Scopes（逗号分隔，必须包含 openid）</label>
+    <input id="scopes" name="scopes" type="text" value="openid,profile,email" required>
+    <label for="accessTokenTtlSeconds">Access Token TTL（秒，留空使用全局设置）</label>
+    <input id="accessTokenTtlSeconds" name="accessTokenTtlSeconds" type="number" min="1">
+    <label for="idTokenTtlSeconds">ID Token TTL（秒，留空使用全局设置）</label>
+    <input id="idTokenTtlSeconds" name="idTokenTtlSeconds" type="number" min="1">
+    <button type="submit">创建客户端</button>
+  </form>
+  <p><a href="/admin/clients">返回客户端列表</a></p>
+</section>
+<% } else { %>
+<section class="panel">
+  <h1>客户端已创建</h1>
+  <dl class="detail">
+    <dt>名称</dt><dd><%= it.client.name %></dd>
+    <dt>Client ID</dt><dd class="client-id"><%= it.client.clientId %></dd>
+    <dt>类型</dt><dd><%= it.client.clientType %></dd>
+  </dl>
+  <% if (it.rawSecret) { %>
+  <div class="one-time">
+    <h2>一次性 Client Secret</h2>
+    <p>仅在本次响应展示，刷新或离开后无法再次查看。请立即复制并妥善保存。</p>
+    <code class="secret"><%= it.rawSecret %></code>
+  </div>
+  <% } else { %>
+  <p class="muted">公共客户端无 secret，无需保存机密。</p>
+  <% } %>
+  <p><a href="/admin/clients/<%= it.client.id %>">前往客户端详情</a></p>
+  <p><a href="/admin/clients">返回客户端列表</a></p>
+</section>
+<% } %>

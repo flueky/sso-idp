@@ -161,12 +161,23 @@ export function renderAdminPage(
   preparePage(reply);
   reply.code(options.status ?? 200);
   const csrfToken = csrfTokenFor(ctx, request, reply);
+  const sessionAdmin = request.adminSession?.admin;
+  // Explicit projection: templates never receive passwordHash or other sensitive columns.
+  const admin = sessionAdmin
+    ? {
+        id: sessionAdmin.id,
+        email: sessionAdmin.email,
+        displayName: sessionAdmin.displayName,
+        role: sessionAdmin.role,
+        status: sessionAdmin.status,
+      }
+    : null;
   return reply.type('text/html; charset=utf-8').view(template, {
     ...options,
     issuer: ctx.config.issuer,
     csrfFieldName: CSRF_FIELD_NAME,
     csrfToken,
-    admin: request.adminSession?.admin ?? null,
+    admin,
   });
 }
 

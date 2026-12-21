@@ -7,7 +7,7 @@
     <input type="hidden" name="<%= it.csrfFieldName %>" value="<%= it.csrfToken %>">
     <label for="confirm">确认输入</label>
     <input id="confirm" name="confirm" type="text" autocomplete="off" required>
-    <button type="submit" class="danger">确认删除</button>
+    <button type="submit" class="danger"><%= it.confirmLabel || '确认删除' %></button>
   </form>
   <p><a href="<%= it.backHref %>">取消</a></p>
 </section>

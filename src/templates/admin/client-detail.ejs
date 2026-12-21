@@ -1,0 +1,83 @@
+<% layout('layout.ejs') %>
+<section class="panel">
+  <h1>客户端详情</h1>
+  <dl class="detail">
+    <dt>名称</dt><dd><%= it.client.name %></dd>
+    <dt>描述</dt><dd><%= it.client.description || '' %></dd>
+    <dt>Client ID</dt><dd class="client-id"><%= it.client.clientId %></dd>
+    <dt>类型</dt><dd><%= it.client.clientType %></dd>
+    <dt>认证方式</dt><dd><%= it.client.tokenEndpointAuthMethod %></dd>
+    <dt>状态</dt><dd><%= it.client.status %></dd>
+    <dt>Secret 指纹</dt><dd><%= it.client.fingerprint || '无（公共客户端）' %></dd>
+    <dt>Redirect URIs</dt><dd><%= it.client.redirectUris.join(' ') %></dd>
+    <dt>Scopes</dt><dd><%= it.client.allowedScopes.join(' ') %></dd>
+    <dt>Access Token TTL</dt><dd><%= it.client.accessTokenTtlSeconds === null ? '全局默认' : it.client.accessTokenTtlSeconds %></dd>
+    <dt>ID Token TTL</dt><dd><%= it.client.idTokenTtlSeconds === null ? '全局默认' : it.client.idTokenTtlSeconds %></dd>
+    <dt>创建时间</dt><dd><%= it.client.createdAt %></dd>
+    <dt>更新时间</dt><dd><%= it.client.updatedAt %></dd>
+  </dl>
+  <p class="muted">详情仅显示 secret 指纹，不显示 secret 本身。</p>
+
+  <% if (it.rawSecret) { %>
+  <div class="one-time">
+    <h2>一次性新 Client Secret</h2>
+    <p>仅在本次响应展示，旧 secret 已立即失效。请立即复制并妥善保存。</p>
+    <code class="secret"><%= it.rawSecret %></code>
+  </div>
+  <% } %>
+
+  <h2>编辑元数据</h2>
+  <form method="post" action="/admin/clients/<%= it.client.id %>" class="stack">
+    <input type="hidden" name="<%= it.csrfFieldName %>" value="<%= it.csrfToken %>">
+    <label for="name">名称</label>
+    <input id="name" name="name" type="text" value="<%= it.client.name %>" required>
+    <label for="description">描述</label>
+    <input id="description" name="description" type="text" value="<%= it.client.description || '' %>">
+    <input type="hidden" name="clientType" value="<%= it.client.clientType %>">
+    <p class="muted">客户端类型创建后不可更改；当前类型：<%= it.client.clientType %>。</p>
+    <label for="tokenEndpointAuthMethod">令牌端点认证方式</label>
+    <select id="tokenEndpointAuthMethod" name="tokenEndpointAuthMethod">
+      <option value="client_secret_basic" <%= it.client.tokenEndpointAuthMethod === 'client_secret_basic' ? 'selected' : '' %>>client_secret_basic</option>
+      <option value="client_secret_post" <%= it.client.tokenEndpointAuthMethod === 'client_secret_post' ? 'selected' : '' %>>client_secret_post</option>
+      <option value="none" <%= it.client.tokenEndpointAuthMethod === 'none' ? 'selected' : '' %>>none</option>
+    </select>
+    <label for="redirectUris">Redirect URIs（每行一个）</label>
+    <textarea id="redirectUris" name="redirectUris" rows="3" required><%= it.client.redirectUris.join('\n') %></textarea>
+    <label for="scopes">Scopes（逗号分隔）</label>
+    <input id="scopes" name="scopes" type="text" value="<%= it.client.allowedScopes.join(',') %>" required>
+    <label for="accessTokenTtlSeconds">Access Token TTL（秒）</label>
+    <input id="accessTokenTtlSeconds" name="accessTokenTtlSeconds" type="number" min="1" value="<%= it.client.accessTokenTtlSeconds === null ? '' : it.client.accessTokenTtlSeconds %>">
+    <label for="idTokenTtlSeconds">ID Token TTL（秒）</label>
+    <input id="idTokenTtlSeconds" name="idTokenTtlSeconds" type="number" min="1" value="<%= it.client.idTokenTtlSeconds === null ? '' : it.client.idTokenTtlSeconds %>">
+    <button type="submit" class="secondary">保存</button>
+  </form>
+
+  <h2>启用 / 禁用</h2>
+  <form method="post" action="/admin/clients/<%= it.client.id %>/status" class="inline">
+    <input type="hidden" name="<%= it.csrfFieldName %>" value="<%= it.csrfToken %>">
+    <input type="hidden" name="status" value="<%= it.client.status === 'disabled' ? 'active' : 'disabled' %>">
+    <button type="submit" class="<%= it.client.status === 'disabled' ? 'secondary' : 'danger' %>">
+      <%= it.client.status === 'disabled' ? '启用客户端' : '禁用客户端' %>
+    </button>
+  </form>
+
+  <h2>访问分配</h2>
+  <p class="muted">当前分配：<%= it.assignments.length === 0 ? '无（所有用户均被拒绝）' : it.assignments.map(function (a) { return a.subjectType === 'all' ? 'all' : a.subjectType + ':' + a.subjectId; }).join(', ') %></p>
+  <form method="post" action="/admin/clients/<%= it.client.id %>/assignments" class="stack">
+    <input type="hidden" name="<%= it.csrfFieldName %>" value="<%= it.csrfToken %>">
+    <label for="assignments">选择分配（可多选，留空表示不授权任何用户）</label>
+    <select id="assignments" name="assignments" multiple size="8">
+      <% if (!it.hasAllAssignment) { %><option value="all">所有用户</option><% } %>
+      <% it.groupCandidates.forEach(function (group) { %><option value="group:<%= group.id %>">分组：<%= group.name %></option><% }) %>
+      <% it.userCandidates.forEach(function (user) { %><option value="user:<%= user.id %>">用户：<%= user.email %></option><% }) %>
+    </select>
+    <button type="submit" class="secondary">保存分配</button>
+  </form>
+
+  <h2>Secret 与删除</h2>
+  <% if (it.client.clientType === 'web') { %>
+  <p><a class="danger-link" href="/admin/clients/<%= it.client.id %>/rotate-secret">前往轮换 secret 二次确认页</a></p>
+  <% } %>
+  <p><a class="danger-link" href="/admin/clients/<%= it.client.id %>/delete">前往删除二次确认页</a></p>
+  <p><a href="/admin/clients">返回客户端列表</a></p>
+</section>

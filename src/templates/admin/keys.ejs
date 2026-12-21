@@ -1,0 +1,27 @@
+<% layout('layout.ejs') %>
+<section class="panel">
+  <div class="toolbar">
+    <h1>签名密钥</h1>
+    <a class="button" href="/admin/keys/rotate">生成新密钥</a>
+  </div>
+  <p class="muted">新生成的密钥状态为 next，需重启服务后生效；旧密钥按保留时长继续发布验签公钥。控制台不提供私钥导出。</p>
+  <% if (it.keys.length === 0) { %>
+  <p class="muted">暂无密钥。</p>
+  <% } else { %>
+  <table>
+    <thead><tr><th>KID</th><th>状态</th><th>算法</th><th>创建时间</th><th>激活时间</th><th>失效时间</th></tr></thead>
+    <tbody>
+      <% it.keys.forEach(function (key) { %>
+      <tr>
+        <td><code><%= key.kid %></code></td>
+        <td><%= key.status %></td>
+        <td><%= key.alg %></td>
+        <td><%= key.createdAt %></td>
+        <td><%= key.activatedAt || '—' %></td>
+        <td><%= key.notAfter || '—' %></td>
+      </tr>
+      <% }) %>
+    </tbody>
+  </table>
+  <% } %>
+</section>

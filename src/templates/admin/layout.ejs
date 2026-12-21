@@ -12,7 +12,12 @@
     <nav>
       <a href="/admin/users">用户</a>
       <a href="/admin/groups">分组</a>
-      <% if (it.admin) { %><span class="admin-identity"><%= it.admin.email %></span><% } %>
+      <a href="/admin/clients">客户端</a>
+      <a href="/admin/sessions">会话</a>
+      <a href="/admin/settings">设置</a>
+      <a href="/admin/keys">密钥</a>
+      <a href="/admin/admins">管理员</a>
+      <% if (it.admin) { %><a href="/admin/account"><%= it.admin.email %></a><% } %>
     </nav>
   </header>
   <main class="admin-main">

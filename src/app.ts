@@ -13,8 +13,13 @@ import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import type { AppConfig } from './config.js';
 import { checkDatabaseReady } from './db/pool.js';
+import { registerAdminAdminRoutes } from './modules/admin/admins.js';
 import { registerAdminAuthRoutes } from './modules/admin/auth.js';
+import { registerAdminClientRoutes } from './modules/admin/clients.js';
 import { registerAdminGroupRoutes } from './modules/admin/groups.js';
+import { registerAdminKeyRoutes } from './modules/admin/keys.js';
+import { registerAdminSessionRoutes } from './modules/admin/sessions.js';
+import { registerAdminSettingsRoutes } from './modules/admin/settings.js';
 import { registerAdminGuard } from './modules/admin/session-guard.js';
 import { registerAdminUserRoutes } from './modules/admin/users.js';
 import { registerInteractionRoutes } from './modules/oidc/interactions.js';
@@ -106,6 +111,9 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   if (runtime !== undefined && pool === undefined) {
     throw new Error('pool is required when an OIDC runtime is provided');
   }
+  if (runtime !== undefined && options.encryptionKey === undefined) {
+    throw new Error('encryptionKey is required when an OIDC runtime is provided');
+  }
   const readinessCheck = readiness ?? (pool ? () => checkDatabaseReady(pool) : undefined);
 
   const app = Fastify({
@@ -181,6 +189,16 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     registerAdminAuthRoutes(app, { config, pool });
     registerAdminUserRoutes(app, { config, pool });
     registerAdminGroupRoutes(app, { config, pool });
+    registerAdminClientRoutes(app, {
+      config,
+      pool,
+      encryptionKey: options.encryptionKey!,
+      runtime,
+    });
+    registerAdminSessionRoutes(app, { config, pool });
+    registerAdminSettingsRoutes(app, { config, pool, runtime });
+    registerAdminKeyRoutes(app, { config, pool, encryptionKey: options.encryptionKey! });
+    registerAdminAdminRoutes(app, { config, pool });
     app.addHook('onClose', async () => {
       await waitForOidcPending(runtime);
     });
