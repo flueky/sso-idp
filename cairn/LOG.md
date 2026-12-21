@@ -2,6 +2,13 @@
 
 本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
 
+## 2026-12-21 · 完成 P0 Task 16：审计查询页、清理任务与就绪检查收口
+
+- 新增 `src/modules/admin/audit.ts` 与 2 个 ETA 模板：管理员专属只读审计列表（8 类筛选、50 条/页）与详情，metadata 读取时再脱敏，页面全部 no-store；`src/app.ts` 统一注册。
+- 新增 `src/jobs/cleanup.ts`：`runCleanupOnce` 复用会话过期原语并清理过期 `oidc_models`/`login_failures`/`portal_sessions`/`admin_sessions`；`startCleanupJob` 用 setTimeout 串行调度、异常只记错误名、可 stop；`server.ts` 启停接线。
+- `/health/ready` 默认检查 DB/migrations + active 签名密钥，失败 503 且不泄露细节；完整 36 文件 286/286 测试、`typecheck`、`lint`、`build` 通过；`test:e2e` 因仓库尚无 Playwright 配置/规格不可用（既有缺口）。
+- 详见 `.superpowers/sdd/2026-12-20-sso-idp-p0/task-16-report.md`。
+
 ## 2026-12-21 · 完成 P0 Task 15：管理控制台客户端、访问分配、会话、设置、密钥与管理员
 
 - 新增 `src/modules/admin/{clients,sessions,settings,keys,admins}.ts` 与 8 个 `src/templates/admin/*.ejs`；`src/app.ts` 统一注册，所有 POST 走既有 CSRF 守卫，页面与 303 重定向均 no-store。
