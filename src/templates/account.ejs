@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>账户中心 - <%= it.issuer %></title>
+  <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+  <main class="login-card">
+    <h1>账户中心</h1>
+    <p>当前用户：<%= it.user.displayName %>（<%= it.user.email %>）</p>
+    <% if (it.notice) { %>
+    <p class="notice" role="status"><%= it.notice %></p>
+    <% } %>
+    <% if (it.error) { %>
+    <p class="error" role="alert"><%= it.error %></p>
+    <% } %>
+
+    <h2>活跃登录会话</h2>
+    <% if (it.sessions.length === 0) { %>
+    <p>暂无活跃的登录会话。</p>
+    <% } else { %>
+    <ul>
+      <% it.sessions.forEach(function (session) { %>
+      <li>
+        <span>会话 <%= session.id %>，最近活动 <%= session.lastSeenAt.toISOString() %><% if (session.ip) { %>，来源 <%= session.ip %><% } %></span>
+        <form method="post" action="/account/sessions/<%= session.id %>/revoke">
+          <input type="hidden" name="<%= it.csrfFieldName %>" value="<%= it.csrfToken %>">
+          <button type="submit">撤销此会话</button>
+        </form>
+      </li>
+      <% }) %>
+    </ul>
+    <% } %>
+
+    <h2>修改密码</h2>
+    <form method="post" action="/account/password">
+      <input type="hidden" name="<%= it.csrfFieldName %>" value="<%= it.csrfToken %>">
+      <label for="currentPassword">当前密码</label>
+      <input id="currentPassword" name="currentPassword" type="password" autocomplete="current-password" required>
+      <label for="newPassword">新密码</label>
+      <input id="newPassword" name="newPassword" type="password" autocomplete="new-password" required>
+      <button type="submit">修改密码</button>
+    </form>
+
+    <h2>退出登录</h2>
+    <form method="post" action="/account/logout">
+      <input type="hidden" name="<%= it.csrfFieldName %>" value="<%= it.csrfToken %>">
+      <button type="submit">退出账户中心</button>
+    </form>
+  </main>
+</body>
+</html>
