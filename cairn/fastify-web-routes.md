@@ -25,3 +25,5 @@ authoring_mode: ai_generated
 
 - **async handler 必须发送 Reply**：仅调用 `reply.code(303).header('location', ...)` 后 `return reply` 而不 `.send()`，Fastify 不会结束响应，请求挂起并在测试里表现为 15s 超时（Task 13 三个用例因此失败）。分支退出前必须 `.send()`，或返回 `reply.send()` / `reply.view()`。
 - **测试断言要与简报边界一致**：简报规定门户会话只要求用户 active 且未删除；额外断言“锁定用户失效”会与实现契约不符。应按契约删减断言，而不是反向扩大实现范围。
+- **ETA `layout()` 路径相对当前模板目录**：在 `src/templates/admin/*.ejs` 内写 `layout('admin/layout.ejs')` 会解析为 `src/templates/admin/admin/layout.ejs` 并抛 `EtaFileResolutionError`（Task 14 实测）。同目录布局应写 `layout('layout.ejs')`。
+- **视图 data 的 `status` 键会被当成 HTTP 状态码**：若统一渲染函数用 `options.status ?? 200` 设置响应码，列表筛选参数也命名为 `status` 会导致 `FST_ERR_BAD_STATUS_CODE`（空字符串）。筛选字段应改名（如 `statusFilter`），与 HTTP 状态字段分离。

@@ -2,6 +2,13 @@
 
 本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
 
+## 2026-12-21 · 完成 P0 Task 14：管理控制台基础（管理员登录、用户与分组）
+
+- 新增 `src/modules/admin/{session-guard,views,auth,users,groups}.ts` 与 9 个 `src/templates/admin/*.ejs`；`sso_admin_session`（Path=/admin）守卫统一校验 CSRF（POST 失败 403）与会话，公开页仅登录/管理员激活/重置。
+- 用户列表 q/status/page（20 条/页）、一次性激活与重置链接（no-store）、禁用/删除撤销 SSO 会话、DELETE 二次确认；分组增删改与成员管理，成员仅渲染显式字段不泄漏 passwordHash。
+- `src/app.ts` 沿用 runtime && pool 装配块注册；`src/public/app.css` 追加控制台样式。ETA `layout()` 相对路径与视图 data `status` 键冲突两个陷阱记入 `cairn/fastify-web-routes.md`。
+- 新增 23 项定向测试；完整 30 文件 256/256 测试、`typecheck`、`lint`、`build` 通过；详见 `.superpowers/sdd/2026-12-20-sso-idp-p0/task-14-report.md`。
+
 ## 2026-12-21 · 修复 Task 13 审阅 Minor：Cookie Secure 判定与简单错误页转义
 
 - `src/modules/web/account.ts` 用 `new URL(issuer).protocol === 'https:'` 统一判定 CSRF/门户 Cookie 的 `Secure`，覆盖 `ISSUER=HTTPS://...` 这类 scheme 大写但校验通过的配置；`sendSimple` 改为经 `renderSimplePage`/`escapeHtml` 转义的固定 HTML，状态码与 ContentType 不变。
