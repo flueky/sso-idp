@@ -14,6 +14,7 @@ import type { Pool } from 'pg';
 import type { AppConfig } from './config.js';
 import { checkDatabaseReady } from './db/pool.js';
 import { registerAdminAdminRoutes } from './modules/admin/admins.js';
+import { registerAdminAuditRoutes } from './modules/admin/audit.js';
 import { registerAdminAuthRoutes } from './modules/admin/auth.js';
 import { registerAdminClientRoutes } from './modules/admin/clients.js';
 import { registerAdminGroupRoutes } from './modules/admin/groups.js';
@@ -22,6 +23,7 @@ import { registerAdminSessionRoutes } from './modules/admin/sessions.js';
 import { registerAdminSettingsRoutes } from './modules/admin/settings.js';
 import { registerAdminGuard } from './modules/admin/session-guard.js';
 import { registerAdminUserRoutes } from './modules/admin/users.js';
+import { assertActiveSigningKey } from './modules/keys/service.js';
 import { registerInteractionRoutes } from './modules/oidc/interactions.js';
 import { waitForOidcPending, type OidcRuntime } from './modules/oidc/provider.js';
 import { registerUserInfoRoute } from './modules/oidc/userinfo.js';
@@ -114,7 +116,14 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   if (runtime !== undefined && options.encryptionKey === undefined) {
     throw new Error('encryptionKey is required when an OIDC runtime is provided');
   }
-  const readinessCheck = readiness ?? (pool ? () => checkDatabaseReady(pool) : undefined);
+  const readinessCheck =
+    readiness ??
+    (pool
+      ? async () => {
+          await checkDatabaseReady(pool);
+          await assertActiveSigningKey(pool);
+        }
+      : undefined);
 
   const app = Fastify({
     logger: {
@@ -199,6 +208,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     registerAdminSettingsRoutes(app, { config, pool, runtime });
     registerAdminKeyRoutes(app, { config, pool, encryptionKey: options.encryptionKey! });
     registerAdminAdminRoutes(app, { config, pool });
+    registerAdminAuditRoutes(app, { config, pool });
     app.addHook('onClose', async () => {
       await waitForOidcPending(runtime);
     });

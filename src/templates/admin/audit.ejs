@@ -1,0 +1,45 @@
+<% layout('layout.ejs') %>
+<section class="panel">
+  <h1>审计日志</h1>
+  <form method="get" action="/admin/audit" class="filters">
+    <input type="search" name="eventType" value="<%= it.filters.eventType || '' %>" placeholder="事件类型">
+    <select name="result">
+      <option value="">全部结果</option>
+      <option value="success" <%= it.filters.result === 'success' ? 'selected' : '' %>>成功</option>
+      <option value="failure" <%= it.filters.result === 'failure' ? 'selected' : '' %>>失败</option>
+      <option value="denied" <%= it.filters.result === 'denied' ? 'selected' : '' %>>拒绝</option>
+    </select>
+    <input type="search" name="actorId" value="<%= it.filters.actorId || '' %>" placeholder="操作者 ID">
+    <input type="search" name="targetId" value="<%= it.filters.targetId || '' %>" placeholder="目标 ID">
+    <input type="search" name="clientId" value="<%= it.filters.clientId || '' %>" placeholder="客户端 ID">
+    <label>起始 <input type="datetime-local" name="from" value="<%= it.filters.from ? it.filters.from.slice(0, 16) : '' %>"></label>
+    <label>结束 <input type="datetime-local" name="to" value="<%= it.filters.to ? it.filters.to.slice(0, 16) : '' %>"></label>
+    <button type="submit" class="secondary">筛选</button>
+  </form>
+  <p class="muted">共 <%= it.total %> 条记录，每页 <%= it.pageSize %> 条，第 <%= it.page %> / <%= it.totalPages %> 页</p>
+  <% if (it.items.length === 0) { %>
+  <p class="muted">没有符合条件的审计事件。</p>
+  <% } else { %>
+  <table>
+    <thead><tr><th>时间</th><th>事件</th><th>结果</th><th>操作者</th><th>目标</th><th>客户端</th><th>IP</th><th>详情</th></tr></thead>
+    <tbody>
+      <% it.items.forEach(function (event) { %>
+      <tr>
+        <td><%= event.occurredAt %></td>
+        <td><code><%= event.eventType %></code></td>
+        <td><%= event.result %></td>
+        <td><%= event.actorType %><%= event.actorId ? ' / ' + event.actorId : '' %></td>
+        <td><%= event.targetType ? event.targetType + (event.targetId ? ' / ' + event.targetId : '') : (event.targetId || '') %></td>
+        <td><%= event.clientId || '' %></td>
+        <td><%= event.ip || '' %></td>
+        <td><a href="/admin/audit/<%= event.id %>">查看</a></td>
+      </tr>
+      <% }) %>
+    </tbody>
+  </table>
+  <% } %>
+  <nav class="pagination">
+    <% if (it.page > 1) { %><a href="/admin/audit?<%= it.filterQuery %>&page=<%= it.page - 1 %>">上一页</a><% } %>
+    <% if (it.page < it.totalPages) { %><a href="/admin/audit?<%= it.filterQuery %>&page=<%= it.page + 1 %>">下一页</a><% } %>
+  </nav>
+</section>

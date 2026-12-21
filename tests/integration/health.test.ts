@@ -1,10 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../../src/app.js';
 import { loadConfig } from '../../src/config.js';
 import { checkDatabaseReady } from '../../src/db/pool.js';
-import { createTestPool } from '../helpers/db.js';
+import { deriveKey } from '../../src/modules/keys/keyring.js';
+import { ensureInitialSigningKey } from '../../src/modules/keys/service.js';
+import { createTestPool, resetTestDatabase } from '../helpers/db.js';
 import { validEnv } from '../helpers/env.js';
 
 const openApps: FastifyInstance[] = [];
@@ -82,15 +84,30 @@ describe('database readiness', () => {
     pool = await createTestPool();
   });
 
+  beforeEach(async () => {
+    await resetTestDatabase(pool);
+    const config = loadConfig(validEnv());
+    await ensureInitialSigningKey(pool, deriveKey(config.appMasterKey, 'encryption'));
+  });
+
   afterAll(async () => {
     await pool.end();
   });
 
-  it('GET /health/ready returns 200 after migrations when built with the database pool', async () => {
+  it('GET /health/ready returns 200 after migrations with an active signing key', async () => {
     const app = await makeApp({ config: loadConfig(validEnv()), pool });
     const res = await app.inject({ method: 'GET', url: '/health/ready' });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ status: 'ok' });
+  });
+
+  it('GET /health/ready returns 503 when no active signing key exists', async () => {
+    await pool.query("DELETE FROM signing_keys WHERE status = 'active'");
+    const app = await makeApp({ config: loadConfig(validEnv()), pool });
+    const res = await app.inject({ method: 'GET', url: '/health/ready' });
+    expect(res.statusCode).toBe(503);
+    expect(res.json()).toEqual({ status: 'unavailable' });
+    expect(res.body).not.toMatch(/signing|sql|stack|error/i);
   });
 
   it('GET /health/ready returns 503 when the database query fails', async () => {

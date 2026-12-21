@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
 import { checkDatabaseReady, createPool } from './db/pool.js';
+import { startCleanupJob } from './jobs/cleanup.js';
 import { deriveKey } from './modules/keys/keyring.js';
 import { activatePendingSigningKey, assertActiveSigningKey } from './modules/keys/service.js';
 import { createOidcRuntime } from './modules/oidc/provider.js';
@@ -17,6 +18,7 @@ async function main(): Promise<void> {
   const pool = createPool(config.databaseUrl);
 
   let app: Awaited<ReturnType<typeof buildApp>>;
+  let stopCleanup: (() => void) | undefined;
   try {
     await checkDatabaseReady(pool);
     await activatePendingSigningKey(pool);
@@ -37,7 +39,9 @@ async function main(): Promise<void> {
       cookieSigningKey,
       runtime,
     });
+    stopCleanup = startCleanupJob(pool);
   } catch (error) {
+    stopCleanup?.();
     await pool.end().catch(() => undefined);
     throw error;
   }
@@ -60,6 +64,7 @@ async function main(): Promise<void> {
     }, SHUTDOWN_TIMEOUT_MS);
     forceExit.unref();
     try {
+      stopCleanup?.();
       await app.close();
       await pool.end();
       clearTimeout(forceExit);
