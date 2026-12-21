@@ -2,6 +2,14 @@
 
 本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
 
+## 2026-12-21 · 完成 P0 Task 18：浏览器 E2E、跨语言互操作与重启持久化验收
+
+- 新增 `playwright.config.ts`（chromium、workers=1、webServer 自启本地 app+测试库，`E2E_BASE_URL` 可复用外部实例）、E2E harness 与两个 spec：管理员 bootstrap→激活→登录→分组/用户/客户端/分配/激活→OIDC 回跳取 code→禁用拒绝→审计检索；账户门户会话查看/撤销、改密失效、退出清 Cookie。
+- 新增 `tests/integration/restart-persistence.test.ts`：重启前后授权码仍可兑换、JWKS/签名密钥可用、SSO 与管理员 Cookie 可复用、已撤销会话仍无效；新增 `tests/helpers/listening-app.ts`。
+- 新增 Node 互操作脚本与 `test:interop`（openid-client 真实 HTTP 全流程，退出码 0）、Python 互操作脚本与 requirements，并在 README/运行维护手册记录命令。
+- 验证：`npm test` 288/288、`npm run typecheck`/`lint` 通过；`npm run test:e2e` 2/2 通过；`npm run test:interop` 退出码 0。Python 环境不可用（python/python3/py 均缺失），脚本未执行，记为验收待办。
+- 详见 `.superpowers/sdd/2026-12-20-sso-idp-p0/task-18-report.md`。
+
 ## 2026-12-21 · 修复 Task 17 审阅 Important：compose 弱默认口令与数据库端口默认暴露
 
 - `compose.yaml` 的 `POSTGRES_PASSWORD` 改为 `${POSTGRES_PASSWORD:?...}` 必填失败形式，移除弱默认值；未设置/空值直接让 `docker compose config`/`up` 报错。

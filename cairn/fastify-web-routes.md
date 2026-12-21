@@ -30,3 +30,4 @@ authoring_mode: ai_generated
 - **管理台一次性值与重定向都要 no-store**：一次性 secret/链接页面由 `renderAdminPage` 统一 `preparePage`；POST 成功后的 303 重定向分支也必须显式 `preparePage(reply)`，否则 `Cache-Control` 缺失（Task 15 实测约定）。管理员视图数据只投影 `{id, email, displayName, role, status}`，不把 `passwordHash` 传入模板。
 - **筛选参数空串要先归一**：`queryString()` 对缺失参数返回 `''`，直接交给 zod 的 `enum()`/`datetime()` 会判为 400；审计列表所有可选筛选先转 `undefined`，非法值才返回错误页（Task 16 实测）。`<input type="datetime-local">` 输出 `YYYY-MM-DDTHH:mm` 不含时区，时间筛选需同时接受该格式与完整 ISO 时间戳。
 - **日期格式合法不等于日期有效**：`2026-13-45T99:99` 能匹配 `YYYY-MM-DDTHH:mm` 正则，但 `new Date()` 为 Invalid Date；直接作为 pg 参数会在序列化时抛 `RangeError`，管理端点返回 500（Task 16 审阅修复）。校验必须同时检查 `!Number.isNaN(new Date(value).getTime())`，非法值在路由层返回 400。
+- **登录失败重渲染不回填邮箱**：`/account/login` 与 `/interaction/:uid` 的失败响应重渲染的是空表单（只保留错误提示与新的 CSRF）。浏览器 E2E 在连续尝试不同密码时必须重新填写邮箱，第二次只改密码会以空邮箱提交并再次失败（Task 18 实测）。

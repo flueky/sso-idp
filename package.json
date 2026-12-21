@@ -15,6 +15,7 @@
     "db:migrate": "node dist/cli/migrate.js",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "test:interop": "npm run build && node tests/interop/node/test-oidc-flow.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint ."
   },
