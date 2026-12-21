@@ -2,6 +2,11 @@
 
 本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
 
+## 2026-12-21 · 修复 Task 13 审阅 Minor：Cookie Secure 判定与简单错误页转义
+
+- `src/modules/web/account.ts` 用 `new URL(issuer).protocol === 'https:'` 统一判定 CSRF/门户 Cookie 的 `Secure`，覆盖 `ISSUER=HTTPS://...` 这类 scheme 大写但校验通过的配置；`sendSimple` 改为经 `renderSimplePage`/`escapeHtml` 转义的固定 HTML，状态码与 ContentType 不变。
+- 新增 2 项聚焦测试（大写 scheme 双 Cookie Secure、消息 HTML 转义）；定向 18/18 测试、`typecheck`、`lint` 通过；详情见 `.superpowers/sdd/2026-12-20-sso-idp-p0/task-13-report.md` §7。
+
 ## 2026-12-21 · 完成 P0 Task 13：用户激活、密码重置与 /account 自助门户
 
 - 新增 `src/modules/sessions/portal-sessions.ts`（独立门户会话账本：只存 SHA-256、空闲 1800s/绝对 28800s、active 用户校验、`portal.session.created|revoked` 审计）与 `src/modules/web/urls.ts`（供 Task 14/15 复用的激活/重置 URL 辅助）。

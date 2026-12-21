@@ -43,6 +43,31 @@ const LOGIN_ERROR = '登录失败，请检查邮箱和密码。';
 const RATE_LIMIT_ERROR = '尝试次数过多，请稍后再试。';
 const REQUEST_ERROR = '请求无效，请刷新页面后重试。';
 
+/**
+ * `loadConfig` validates ISSUER with `new URL()` (which lowercases the scheme) but preserves the
+ * original string, so comparing with `startsWith('https://')` misses e.g. `HTTPS://idp.test`.
+ */
+export function isSecureIssuer(config: AppConfig): boolean {
+  try {
+    return new URL(config.issuer).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function renderSimplePage(message: string): string {
+  return `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><title>请求无效</title></head><body><p>${escapeHtml(message)}</p></body></html>`;
+}
+
 function readCookie(header: string | undefined, name: string): string | undefined {
   if (typeof header !== 'string' || header.length === 0) return undefined;
   for (const part of header.split(';')) {
@@ -63,7 +88,7 @@ function serializeCsrfCookie(value: string, config: AppConfig): string {
     'HttpOnly',
     'SameSite=Lax',
   ];
-  if (config.issuer.startsWith('https://')) {
+  if (isSecureIssuer(config)) {
     attributes.push('Secure');
   }
   return attributes.join('; ');
@@ -76,7 +101,7 @@ function serializePortalCookie(value: string, config: AppConfig, clear = false):
     'HttpOnly',
     'SameSite=Lax',
   ];
-  if (config.issuer.startsWith('https://')) {
+  if (isSecureIssuer(config)) {
     attributes.push('Secure');
   }
   if (clear) {
@@ -263,9 +288,7 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
   const sendSimple = (reply: FastifyReply, status: number, message: string): FastifyReply => {
     preparePage(reply);
     reply.code(status);
-    return reply.type('text/html; charset=utf-8').send(
-      `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><title>请求无效</title></head><body><p>${message}</p></body></html>`,
-    );
+    return reply.type('text/html; charset=utf-8').send(renderSimplePage(message));
   };
 
   app.get('/activate/:token', async (request, reply) => {

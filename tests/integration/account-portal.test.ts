@@ -16,6 +16,7 @@ import {
   recordProviderSessionSaved,
 } from '../../src/modules/sessions/user-sessions.js';
 import { updateSettings } from '../../src/modules/settings/service.js';
+import { renderSimplePage } from '../../src/modules/web/account.js';
 import {
   buildActivationUrl,
   buildAdminActivationUrl,
@@ -69,6 +70,16 @@ describe('account URLs', () => {
     expect(buildAdminResetUrl('https://idp.test', 'tk-1')).toBe(
       'https://idp.test/admin/reset-password/tk-1',
     );
+  });
+});
+
+describe('account route helpers', () => {
+  it('escapes HTML special characters in simple error pages', () => {
+    const payload = `<script>alert("x")</script>&'`;
+    const html = renderSimplePage(payload);
+    expect(html).not.toContain(payload);
+    expect(html).not.toContain('<script>');
+    expect(html).toContain('&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;&amp;&#39;');
   });
 });
 
@@ -291,6 +302,38 @@ describe('account portal', () => {
     expect(stored.rows).toHaveLength(1);
     expect(stored.rows[0]?.token_hash).toBe(sha256Hex(rawToken!));
     expect(stored.rows[0]?.token_hash).not.toBe(rawToken);
+  });
+
+  it('marks CSRF and portal cookies Secure for an uppercase HTTPS issuer scheme', async () => {
+    const upperCtx = await createTestApp(pool, { ISSUER: 'HTTPS://idp.test' });
+    try {
+      const upperBrowser = new TestBrowser(createInjectFetch(upperCtx.app));
+      const { email } = await createActiveUser(pool, { email: 'upper@example.com' });
+
+      const loginPage = await upperBrowser.request(`${BASE}/account/login`);
+      expect(loginPage.status).toBe(200);
+      const csrfCookie = loginPage
+        .headers.getSetCookie()
+        .find((value) => value.startsWith('sso_csrf='));
+      expect(csrfCookie).toBeDefined();
+      expect(csrfCookie).toContain('Secure');
+
+      const form = parseLoginForm(loginPage.body);
+      const login = await upperBrowser.postForm(new URL(form.action, BASE).href, {
+        _csrf: form.csrf,
+        email,
+        password: PASSWORD,
+      });
+      expect(login.status).toBe(303);
+      const portalCookie = login
+        .headers.getSetCookie()
+        .find((value) => value.startsWith('sso_portal_session='));
+      expect(portalCookie).toBeDefined();
+      expect(portalCookie).toContain('Secure');
+      expect(portalCookie).toContain('Path=/account');
+    } finally {
+      await upperCtx.app.close();
+    }
   });
 
   it('returns 429 for portal login once the IP failure limit is reached', async () => {
