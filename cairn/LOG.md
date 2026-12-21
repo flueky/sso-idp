@@ -2,6 +2,12 @@
 
 本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
 
+## 2026-12-21 · 修复 Task 16 审阅 Important：非法 datetime-local 输入返回 500
+
+- 审计列表 `dateFilter` 在格式校验之外追加 `new Date(value).getTime()` 有效性检查；`2026-13-45T99:99` 等通过正则但无效的时间在路由层返回 400，不再把 Invalid Date 传给 pg。
+- 新增聚焦测试：非法 from/to 返回 400 + no-store、无 500/RangeError，并断言没有 `audit_events` 查询发生；合法日期筛选仍 200。
+- 定向 7/7、`typecheck`、`lint` 通过；详见 `.superpowers/sdd/2026-12-20-sso-idp-p0/task-16-report.md` §7。
+
 ## 2026-12-21 · 完成 P0 Task 16：审计查询页、清理任务与就绪检查收口
 
 - 新增 `src/modules/admin/audit.ts` 与 2 个 ETA 模板：管理员专属只读审计列表（8 类筛选、50 条/页）与详情，metadata 读取时再脱敏，页面全部 no-store；`src/app.ts` 统一注册。

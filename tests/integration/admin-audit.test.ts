@@ -1,5 +1,5 @@
 import type { Pool } from 'pg';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { activateAdminWithToken, bootstrapFirstAdmin } from '../../src/modules/admins/service.js';
 import type { AuditActor } from '../../src/modules/audit/service.js';
 import { writeAudit } from '../../src/modules/audit/service.js';
@@ -158,6 +158,27 @@ describe('admin audit console', () => {
     expect(local.status).toBe(200);
     expect(local.body).toContain('in-range-event');
     expect(local.body).not.toContain('out-of-range-event');
+  });
+
+  it('returns 400 for impossible datetime values without querying audit events', async () => {
+    const querySpy = vi.spyOn(pool, 'query');
+    try {
+      for (const field of ['from', 'to']) {
+        const response = await browser.request(
+          `${BASE}/admin/audit?${field}=2026-13-45T99%3A99`,
+        );
+        expect(response.status).toBe(400);
+        expect(response.headers.get('cache-control')).toBe('no-store');
+        expect(response.body).not.toMatch(/internal_server_error|RangeError|Invalid time value/i);
+      }
+
+      const auditQueries = querySpy.mock.calls.filter(
+        ([sql]) => typeof sql === 'string' && sql.includes('audit_events'),
+      );
+      expect(auditQueries).toEqual([]);
+    } finally {
+      querySpy.mockRestore();
+    }
   });
 
   it('redirects anonymous audit requests to the admin login page', async () => {

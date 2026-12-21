@@ -40,7 +40,9 @@ const dateFilter = z
   .string()
   .max(40)
   .refine(
-    (value) => z.string().datetime().safeParse(value).success || LOCAL_DATETIME.test(value),
+    (value) =>
+      (z.string().datetime().safeParse(value).success || LOCAL_DATETIME.test(value)) &&
+      !Number.isNaN(new Date(value).getTime()),
     'invalid datetime',
   );
 
