@@ -33,3 +33,5 @@ authoring_mode: ai_generated
 - **登录失败重渲染不回填邮箱**：`/account/login` 与 `/interaction/:uid` 的失败响应重渲染的是空表单（只保留错误提示与新的 CSRF）。浏览器 E2E 在连续尝试不同密码时必须重新填写邮箱，第二次只改密码会以空邮箱提交并再次失败（Task 18 实测）。
 - **安全响应头必须在路由之前注册**：`@fastify/helmet` 虽由 fastify-plugin 打破封装，但 `onRequest` 钩子只作用于注册之后声明的路由；在 `src/app.ts` 中必须先 `await app.register(fastifyHelmet, ...)`，再声明 health/业务路由，否则早期路由没有 CSP/HSTS 等头（Task 19 实测）。CSP 指令不使用 `unsafe-inline`，HSTS 仅 HTTPS issuer 开启。
 - **Cookie Secure 判定统一走 URL protocol**：`issuer.startsWith('https://')` 会漏判 `HTTPS://idp.test`（`loadConfig` 会校验通过但保留原串）；统一用 `new URL(issuer).protocol === 'https:'`（Task 19 在 `config.ts` 导出 `isSecureIssuer`），CSRF/portal/admin/provider 四类 Cookie 一起覆盖。
+- **CSRF HMAC 密钥必须与 Cookie KeyGrip 分离**：CSRF 双提交签名与 OIDC Cookie KeyGrip 虽构造不同，但共用 `cookie-signing` 派生 key 违反用途分离；`KeyLabel` 增加 `'csrf'`，OIDC/门户/管理台三处调用方统一改用专用 key，Cookie KeyGrip 保留 `'cookie-signing'`（最终审阅修复波）。切换会使旧 CSRF cookie 失效，合并前可接受。
+- **客户端 `x-request-id` 必须有界**：`genReqId` 若直接 trim 后回显，未认证调用方可自选审计关联 ID；用 `/^[A-Za-z0-9._:-]{1,64}$/` 约束，非法/超长回退 `randomUUID()`，响应头与审计 `request_id` 同步（最终审阅修复波）。

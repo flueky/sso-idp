@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 
-export type KeyLabel = 'encryption' | 'cookie-signing' | 'token-pepper';
+export type KeyLabel = 'encryption' | 'cookie-signing' | 'csrf' | 'token-pepper';
 
 const HKDF_SALT = Buffer.from('sso-idp', 'utf8');
 const DERIVED_KEY_LENGTH = 32;

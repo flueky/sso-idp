@@ -62,6 +62,19 @@ const REDACT_PATHS = [
   'res.headers["set-cookie"]',
 ];
 
+/** Client-supplied correlation ids are bounded so they cannot steer audit request_id values. */
+const REQUEST_ID_PATTERN = /^[A-Za-z0-9._:-]{1,64}$/;
+
+function resolveRequestId(header: string | string[] | undefined): string {
+  if (typeof header === 'string') {
+    const trimmed = header.trim();
+    if (REQUEST_ID_PATTERN.test(trimmed)) {
+      return trimmed;
+    }
+  }
+  return randomUUID();
+}
+
 const OIDC_OWNED_PATHS = new Set([
   '/.well-known/openid-configuration',
   '/.well-known/oauth-authorization-server',
@@ -135,13 +148,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       ...(options.logStream !== undefined ? { stream: options.logStream } : {}),
     },
     trustProxy: config.trustedProxies.length > 0 ? config.trustedProxies : false,
-    genReqId: (request) => {
-      const header = request.headers['x-request-id'];
-      if (typeof header === 'string' && header.trim().length > 0) {
-        return header.trim();
-      }
-      return randomUUID();
-    },
+    genReqId: (request) => resolveRequestId(request.headers['x-request-id']),
   });
 
   // OIDC failure events are emitted outside a request lifecycle; route them through the same

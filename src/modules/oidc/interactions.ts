@@ -100,7 +100,7 @@ export function registerInteractionRoutes(
   deps: InteractionRouteDeps,
 ): void {
   const { config, pool, runtime } = deps;
-  const csrfKey = deriveKey(config.appMasterKey, 'cookie-signing');
+  const csrfKey = deriveKey(config.appMasterKey, 'csrf');
 
   const renderLogin = (reply: FastifyReply, request: FastifyRequest, options: RenderLoginOptions): FastifyReply => {
     const existing = readCookie(request.headers.cookie, CSRF_COOKIE_NAME);

@@ -2,6 +2,14 @@
 
 本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
 
+## 2026-12-21 · 最终整分支审阅修复波（Controller Ruling）
+
+- UserInfo 严格 audience：`aud` 与 `client_id` 必须同时存在且相等，解码出的 audience 作为 `jwtVerify` 的 `audience`，并确认 client 仍 active；新增 7 项聚焦测试。
+- CSRF 密钥用途分离：`KeyLabel` 增加 `'csrf'`，OIDC/门户/管理台三处 CSRF HMAC 改用专用派生 key，OIDC Cookie KeyGrip 保留 `'cookie-signing'`；新增 5 项聚焦测试。
+- 有界 `x-request-id`：合法字符集 + 长度 ≤64 才保留，否则回退 UUID；响应头与审计 `request_id` 同步；新增 4 项聚焦测试。
+- 验证：`npm test` 315/315、`typecheck`/`lint`/`build` 通过、`test:e2e` 2/2、`test:interop` 退出码 0；Python 互操作仍因无解释器未执行。
+- 未修 minors（admin session 非原子、user_agent/筛选无长度上限、无效令牌 GET 仍渲染表单）按 Ruling 留 P1；详见 `.superpowers/sdd/2026-12-20-sso-idp-p0/task-19-report.md` §7。
+
 ## 2026-12-21 · 完成 P0 Task 19：安全收口与 P0 验收对照
 
 - 新增 `tests/security/hardening.test.ts`（11 项）：安全响应头/CSP、HTTPS 与 HTTP 双模式 Cookie、大写 scheme、CSRF 403、开放重定向、管理员隔离、P1 404/Discovery、错误响应与 pino redact、secret 一次性展示与 DB 无明文。

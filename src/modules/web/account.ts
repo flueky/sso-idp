@@ -187,7 +187,7 @@ function isTokenOrPasswordError(error: unknown): boolean {
  */
 export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDeps): void {
   const { config, pool } = deps;
-  const csrfKey = deriveKey(config.appMasterKey, 'cookie-signing');
+  const csrfKey = deriveKey(config.appMasterKey, 'csrf');
 
   const csrfTokenFor = (request: FastifyRequest, reply: FastifyReply): string => {
     const existing = readCookie(request.headers.cookie, CSRF_COOKIE_NAME);

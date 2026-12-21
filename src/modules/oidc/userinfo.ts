@@ -1,8 +1,16 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { decodeProtectedHeader, importJWK, jwtVerify, type JWK, type JWTPayload } from 'jose';
+import {
+  decodeJwt,
+  decodeProtectedHeader,
+  importJWK,
+  jwtVerify,
+  type JWK,
+  type JWTPayload,
+} from 'jose';
 import type { Pool } from 'pg';
 import type { AppConfig } from '../../config.js';
 import { getUserById } from '../accounts/users.js';
+import { getClientByOauthClientId } from '../clients/service.js';
 import { getPublicJwks } from '../keys/service.js';
 import { getSettings } from '../settings/service.js';
 import {
@@ -89,19 +97,37 @@ function addCorsResponseHeaders(
   }
 }
 
-function validateAudienceConsistency(payload: JWTPayload): boolean {
-  if (payload.aud !== undefined) {
-    const audience = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
-    if (!audience.every((value) => typeof value === 'string')) {
-      return false;
-    }
-    if (typeof payload.client_id !== 'string' || !audience.includes(payload.client_id)) {
-      return false;
-    }
-  } else if (payload.client_id !== undefined && typeof payload.client_id !== 'string') {
-    return false;
+/**
+ * Extracts the audience from the unverified token so that jwtVerify can be pinned to it.
+ * P0 access tokens always carry aud and client_id as the same client id string; anything else
+ * is rejected before signature verification, so a future claim-shape change cannot weaken the
+ * audience check.
+ */
+function readExpectedAudience(token: string): string | null {
+  let claims: JWTPayload;
+  try {
+    claims = decodeJwt(token);
+  } catch {
+    return null;
   }
-  return true;
+  const clientId = claims.client_id;
+  const audience = claims.aud;
+  if (typeof clientId !== 'string' || clientId.length === 0) {
+    return null;
+  }
+  if (typeof audience !== 'string' || audience !== clientId) {
+    return null;
+  }
+  return clientId;
+}
+
+function validateAudienceConsistency(payload: JWTPayload, expectedAudience: string): boolean {
+  return (
+    typeof payload.client_id === 'string' &&
+    payload.client_id === expectedAudience &&
+    typeof payload.aud === 'string' &&
+    payload.aud === expectedAudience
+  );
 }
 
 export function registerUserInfoRoute(
@@ -132,6 +158,10 @@ export function registerUserInfoRoute(
     if (token === null) {
       return sendInvalidToken(reply);
     }
+    const expectedAudience = readExpectedAudience(token);
+    if (expectedAudience === null) {
+      return sendInvalidToken(reply);
+    }
 
     let payload: JWTPayload;
     try {
@@ -148,6 +178,7 @@ export function registerUserInfoRoute(
       const verified = await jwtVerify(token, key, {
         algorithms: ['RS256'],
         issuer: config.issuer,
+        audience: expectedAudience,
       });
       payload = verified.payload;
     } catch (error) {
@@ -171,7 +202,11 @@ export function registerUserInfoRoute(
     if (!scopes.includes('openid')) {
       return sendInvalidToken(reply);
     }
-    if (!validateAudienceConsistency(payload)) {
+    if (!validateAudienceConsistency(payload, expectedAudience)) {
+      return sendInvalidToken(reply);
+    }
+    const client = await getClientByOauthClientId(pool, expectedAudience);
+    if (!client || client.status !== 'active') {
       return sendInvalidToken(reply);
     }
     if (typeof payload.sid !== 'string' || payload.sid.length === 0) {

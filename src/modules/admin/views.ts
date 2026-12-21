@@ -28,7 +28,7 @@ export interface AdminContext extends AdminRouteDeps {
 }
 
 export function createAdminContext(deps: AdminRouteDeps): AdminContext {
-  return { ...deps, csrfKey: deriveKey(deps.config.appMasterKey, 'cookie-signing') };
+  return { ...deps, csrfKey: deriveKey(deps.config.appMasterKey, 'csrf') };
 }
 
 export function readCookie(header: string | undefined, name: string): string | undefined {

@@ -38,3 +38,4 @@ authoring_mode: ai_generated
 - **`openid-client` 规范化**：`authorizationCodeGrant` 返回的 `token_type` 为小写 `bearer`（RFC 6749 §7.1），原始 token 端点响应仍为 `Bearer`；测试断言原始响应用 raw fetch，SDK 验证用 openid-client。
 - **客户端适配器缺 active secret 不能抛裸 Error**：`loadProviderClient` 对 web 客户端但无 active secret 若 `throw new Error(...)`，会被 provider 映射为 500 `server_error`；应返回 `undefined`，让 provider 返回标准 401 `invalid_client`（Task 19 修复并加测试）。
 - **provider 事件日志必须注入 app pino**：`grant.error`/`authorization.error`/`session.saved` 等事件不在请求生命周期内，用 `console.warn` 会绕开 pino redact 与日志级别；通过 `OidcRuntime.setLogger(app.log)` 注入同一 logger，记录只含固定非敏感字段（Task 19 修复并加测试）。
+- **UserInfo audience 必须双向绑定而非只查一致性**：仅比较 `aud` 与 `client_id` 是否相等不足以在未来 claim 形状变化时保持约束；先用 `decodeJwt` 解出两者并要求均为同一非空字符串，把该值作为 `jwtVerify` 的 `audience` 参数，验证后再复查已验证 payload，并查库确认 client 仍 active（最终审阅修复波实测）。P0 令牌均含两个相等字符串 claim，数组 aud 或禁用客户端一律 401。

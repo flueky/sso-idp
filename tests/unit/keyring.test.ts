@@ -7,7 +7,7 @@ import {
 } from '../../src/modules/keys/keyring.js';
 
 const masterKey = Buffer.alloc(32, 7);
-const labels: KeyLabel[] = ['encryption', 'cookie-signing', 'token-pepper'];
+const labels: KeyLabel[] = ['encryption', 'cookie-signing', 'csrf', 'token-pepper'];
 
 describe('deriveKey', () => {
   it('derives a stable 32-byte key for the same master key and label', () => {
@@ -23,9 +23,11 @@ describe('deriveKey', () => {
     for (const key of keys) {
       expect(key).toHaveLength(32);
     }
-    expect(keys[0]?.equals(keys[1] ?? Buffer.alloc(0))).toBe(false);
-    expect(keys[0]?.equals(keys[2] ?? Buffer.alloc(0))).toBe(false);
-    expect(keys[1]?.equals(keys[2] ?? Buffer.alloc(0))).toBe(false);
+    for (let left = 0; left < keys.length; left += 1) {
+      for (let right = left + 1; right < keys.length; right += 1) {
+        expect(keys[left]?.equals(keys[right] ?? Buffer.alloc(0)), `${left} vs ${right}`).toBe(false);
+      }
+    }
   });
 
   it('derives different keys for different master keys', () => {
