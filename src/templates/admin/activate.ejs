@@ -1,0 +1,11 @@
+<% layout('layout.ejs') %>
+<section class="panel">
+  <h1><%= it.title %></h1>
+  <p class="muted"><%= it.mode === 'reset' ? '请设置新的管理员密码。' : '请设置登录密码以激活管理员账户。' %></p>
+  <form method="post" action="<%= it.formAction %>" class="stack">
+    <input type="hidden" name="<%= it.csrfFieldName %>" value="<%= it.csrfToken %>">
+    <label for="password">新密码</label>
+    <input id="password" name="password" type="password" autocomplete="new-password" required>
+    <button type="submit">提交</button>
+  </form>
+</section>

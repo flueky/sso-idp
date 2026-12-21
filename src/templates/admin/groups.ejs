@@ -1,0 +1,28 @@
+<% layout('layout.ejs') %>
+<section class="panel">
+  <div class="toolbar">
+    <h1>分组管理</h1>
+    <a class="button" href="/admin/groups/new">新建分组</a>
+  </div>
+  <form method="get" action="/admin/groups" class="filters">
+    <input type="search" name="q" value="<%= it.q %>" placeholder="分组名称">
+    <button type="submit" class="secondary">筛选</button>
+  </form>
+  <% if (it.groups.length === 0) { %>
+  <p class="muted">没有符合条件的分组。</p>
+  <% } else { %>
+  <table>
+    <thead><tr><th>名称</th><th>描述</th><th>操作</th></tr></thead>
+    <tbody>
+      <% it.groups.forEach(function (group) { %>
+      <tr>
+        <td><%= group.name %></td>
+        <td><%= group.description || '' %></td>
+        <td><a href="/admin/groups/<%= group.id %>">详情</a></td>
+      </tr>
+      <% }) %>
+    </tbody>
+  </table>
+  <% } %>
+  <p><a href="/admin/users">返回用户管理</a></p>
+</section>

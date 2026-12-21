@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= it.title %> - 管理控制台</title>
+  <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body class="admin-body">
+  <header class="admin-header">
+    <strong>SSO 管理控制台</strong>
+    <nav>
+      <a href="/admin/users">用户</a>
+      <a href="/admin/groups">分组</a>
+      <% if (it.admin) { %><span class="admin-identity"><%= it.admin.email %></span><% } %>
+    </nav>
+  </header>
+  <main class="admin-main">
+    <% if (it.notice) { %><p class="notice" role="status"><%= it.notice %></p><% } %>
+    <% if (it.error) { %><p class="error" role="alert"><%= it.error %></p><% } %>
+    <%~ it.body %>
+  </main>
+</body>
+</html>

@@ -13,6 +13,10 @@ import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import type { AppConfig } from './config.js';
 import { checkDatabaseReady } from './db/pool.js';
+import { registerAdminAuthRoutes } from './modules/admin/auth.js';
+import { registerAdminGroupRoutes } from './modules/admin/groups.js';
+import { registerAdminGuard } from './modules/admin/session-guard.js';
+import { registerAdminUserRoutes } from './modules/admin/users.js';
 import { registerInteractionRoutes } from './modules/oidc/interactions.js';
 import { waitForOidcPending, type OidcRuntime } from './modules/oidc/provider.js';
 import { registerUserInfoRoute } from './modules/oidc/userinfo.js';
@@ -173,6 +177,10 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     registerInteractionRoutes(app, { config, pool, runtime });
     registerUserInfoRoute(app, { config, pool });
     registerAccountRoutes(app, { config, pool });
+    registerAdminGuard(app, { config, pool });
+    registerAdminAuthRoutes(app, { config, pool });
+    registerAdminUserRoutes(app, { config, pool });
+    registerAdminGroupRoutes(app, { config, pool });
     app.addHook('onClose', async () => {
       await waitForOidcPending(runtime);
     });
