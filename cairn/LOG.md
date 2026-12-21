@@ -2,6 +2,12 @@
 
 本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
 
+## 2026-12-21 · 修复 Task 12 审阅问题：SSO 会话复用校验、绝对 TTL、切换账号与 Discovery 整形
+
+- 在 login interaction policy 新增平台 check：复用已有 SSO 会话时校验账号可解析、账本会话 active（空闲/绝对超时）及客户端访问授权；`loadExistingGrant` 同样前置校验，失效时不触碰/保存 Session 与 Grant，避免 `session.saved` 刷新过期账本。`session.saved` 监听跳过非 active 账本，并仅对 fresh login（`new` 或 loginTs≤60s）在账本缺失时建档。
+- `ttl.Session` 改为按 provider Session `exp` 计算剩余秒数（首存为绝对时长，后续不再滑动）；登录成功且交互存在旧会话快照时，清理 `interaction.session` 并 `revokeSessionByUid(..., 'relogin')`，确保同账号重登/切换账号得到全新 provider uid 与账本，不再落入 `/session/end/confirm` 分支；后台事件写操作纳入 `waitForOidcPending` 并在 app close 排空，避免测试清理死锁。
+- 移除 `oidc-provider/lib/helpers/weak_cache.js` 私有依赖；保留 `issueRefreshToken: () => false`，改用 provider 公开 `use()` Koa 中间件在 Discovery 输出上过滤 `refresh_token`/`offline_access`。新增测试覆盖 access 撤销后复用拒绝、账本空闲/绝对过期强制重登、禁用用户旧会话回登录页、prompt=login 切换账号、refresh_token grant 拒绝；定向 28/28 测试、`typecheck`、`lint` 通过；详见 `.superpowers/sdd/2026-12-20-sso-idp-p0/task-12-report.md`。
+
 ## 2026-12-21 · 完成 P0 Task 12：OIDC Provider、JWT Access Token、自建 UserInfo 与登录交互
 
 - 新增 `src/modules/oidc/provider.ts`/`interactions.ts`/`userinfo.ts`/`claims.ts`、`src/modules/web/csrf.ts`、`src/templates/login.ejs`、`src/public/app.css`；`src/app.ts` 用 middie 按路径分发 provider 回调并接入 ETA/静态资源/表单 Cookie，`src/server.ts` 启动接入密钥激活、runtime 与路由。

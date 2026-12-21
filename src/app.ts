@@ -14,7 +14,7 @@ import type { Pool } from 'pg';
 import type { AppConfig } from './config.js';
 import { checkDatabaseReady } from './db/pool.js';
 import { registerInteractionRoutes } from './modules/oidc/interactions.js';
-import type { OidcRuntime } from './modules/oidc/provider.js';
+import { waitForOidcPending, type OidcRuntime } from './modules/oidc/provider.js';
 import { registerUserInfoRoute } from './modules/oidc/userinfo.js';
 
 export interface BuildAppOptions {
@@ -171,6 +171,9 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     app.use(createOidcDispatchMiddleware(runtime, config.issuer));
     registerInteractionRoutes(app, { config, pool, runtime });
     registerUserInfoRoute(app, { config, pool });
+    app.addHook('onClose', async () => {
+      await waitForOidcPending(runtime);
+    });
   }
 
   await app.ready();

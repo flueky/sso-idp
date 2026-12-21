@@ -11,10 +11,16 @@ import Provider, {
 } from 'oidc-provider';
 import type { Pool } from 'pg';
 import type { AppConfig } from '../../config.js';
+import { canUserAccessClient } from '../access/service.js';
 import { getUserById } from '../accounts/users.js';
-import { loadProviderClient } from '../clients/service.js';
+import { getClientByOauthClientId, loadProviderClient } from '../clients/service.js';
 import { getProviderJwks } from '../keys/service.js';
-import { recordProviderSessionSaved, touchUserSession } from '../sessions/user-sessions.js';
+import {
+  getUserSessionByProviderUid,
+  isUserSessionActive,
+  recordProviderSessionSaved,
+  touchUserSession,
+} from '../sessions/user-sessions.js';
 import { getSettings, type SecuritySettings } from '../settings/service.js';
 import { createPostgresAdapter } from './adapter.js';
 import { buildUserClaims, userinfoResource } from './claims.js';
@@ -41,6 +47,34 @@ interface CachedClientTtl {
 }
 
 const ALLOWED_SCOPES = ['openid', 'profile', 'email'];
+
+const pendingOperations = new WeakMap<Provider, Set<Promise<unknown>>>();
+
+function trackPending(provider: Provider, operation: Promise<unknown>): void {
+  let pending = pendingOperations.get(provider);
+  if (!pending) {
+    pending = new Set<Promise<unknown>>();
+    pendingOperations.set(provider, pending);
+  }
+  const tracked: Promise<unknown> = operation.finally(() => {
+    pending?.delete(tracked);
+  });
+  pending.add(tracked);
+}
+
+/**
+ * Waits for background provider event writes (session ledger, authorization activity) started
+ * by this runtime. Used on app close and by tests before resetting shared state.
+ */
+export async function waitForOidcPending(runtime: OidcRuntime): Promise<void> {
+  const pending = pendingOperations.get(runtime.provider);
+  if (!pending) {
+    return;
+  }
+  while (pending.size > 0) {
+    await Promise.allSettled([...pending]);
+  }
+}
 
 function logOidcFailure(
   config: AppConfig,
@@ -125,22 +159,76 @@ function wrapClientAdapter(
   };
 }
 
-async function removeRefreshGrantTypeFromAdapters(
-  provider: Provider,
-): Promise<void> {
-  const weakCacheModulePath = 'oidc-provider/lib/helpers/weak_cache.js';
-  try {
-    const weakCacheModule = (await import(weakCacheModulePath)) as {
-      default?: (providerInstance: Provider) => {
-        configuration?: { grantTypes?: Set<string> };
-      };
-    };
-    const state = weakCacheModule.default?.(provider);
-    state?.configuration?.grantTypes?.delete('refresh_token');
-  } catch {
-    // The pinned oidc-provider version exposes no public grant type override; if its internal
-    // module layout changes the custom issueRefreshToken callback still prevents issuance.
+function hasSuccessfulLoginResult(ctx: KoaContextWithOIDC): boolean {
+  const result = ctx.oidc.result as { login?: unknown } | undefined;
+  return (
+    result !== undefined &&
+    result !== null &&
+    typeof result === 'object' &&
+    result.login !== undefined &&
+    result.login !== null &&
+    typeof result.login === 'object'
+  );
+}
+
+function addPlatformLoginChecks(
+  policy: ReturnType<typeof interactionPolicy.base>,
+  isLedgerSessionActive: (ctx: KoaContextWithOIDC) => Promise<boolean>,
+  isAccessAllowed: (ctx: KoaContextWithOIDC) => Promise<boolean>,
+): void {
+  const loginPrompt = policy.get('login');
+  if (!loginPrompt) {
+    throw new Error('oidc-provider login interaction prompt is missing');
   }
+
+  loginPrompt.checks.add(
+    new interactionPolicy.Check(
+      'platform_account_unavailable',
+      'End-User account is no longer active',
+      'login_required',
+      async (ctx) => {
+        const session = ctx.oidc.session;
+        if (!session?.accountId) {
+          return false;
+        }
+        const account = ctx.oidc.account;
+        return !account || account.accountId !== session.accountId;
+      },
+    ),
+  );
+
+  loginPrompt.checks.add(
+    new interactionPolicy.Check(
+      'platform_session_inactive',
+      'Platform SSO session requires re-authentication',
+      'login_required',
+      async (ctx) => {
+        const session = ctx.oidc.session;
+        if (!session?.accountId) {
+          return false;
+        }
+        if (hasSuccessfulLoginResult(ctx)) {
+          return false;
+        }
+        return !(await isLedgerSessionActive(ctx));
+      },
+    ),
+  );
+
+  loginPrompt.checks.add(
+    new interactionPolicy.Check(
+      'platform_access_revoked',
+      'End-User is not assigned to the requested application',
+      'login_required',
+      async (ctx) => {
+        const session = ctx.oidc.session;
+        if (!session?.accountId) {
+          return false;
+        }
+        return !(await isAccessAllowed(ctx));
+      },
+    ),
+  );
 }
 
 export async function createOidcRuntime(
@@ -166,6 +254,37 @@ export async function createOidcRuntime(
 
   const policy = interactionPolicy.base();
   policy.remove('consent');
+
+  const isLedgerSessionActive = async (ctx: KoaContextWithOIDC): Promise<boolean> => {
+    const session = ctx.oidc.session;
+    if (!session?.accountId) {
+      return false;
+    }
+    const ledger = await getUserSessionByProviderUid(pool, session.uid);
+    if (!ledger) {
+      return false;
+    }
+    if (ledger.userId.toLowerCase() !== session.accountId.toLowerCase()) {
+      return false;
+    }
+    const settings = await getSettings(pool);
+    return isUserSessionActive(ledger, settings);
+  };
+
+  const isAccessAllowed = async (ctx: KoaContextWithOIDC): Promise<boolean> => {
+    const session = ctx.oidc.session;
+    const client = ctx.oidc.client;
+    if (!session?.accountId || !client) {
+      return false;
+    }
+    const clientRecord = await getClientByOauthClientId(pool, client.clientId);
+    if (!clientRecord) {
+      return false;
+    }
+    return canUserAccessClient(pool, session.accountId, clientRecord.id);
+  };
+
+  addPlatformLoginChecks(policy, isLedgerSessionActive, isAccessAllowed);
 
   const setup: Configuration = {
     adapter: adapterFactory,
@@ -240,6 +359,19 @@ export async function createOidcRuntime(
     loadExistingGrant: async (ctx) => {
       const client = ctx.oidc.client;
       if (!client) {
+        return undefined;
+      }
+      const session = ctx.oidc.session;
+      if (session?.accountId && !hasSuccessfulLoginResult(ctx)) {
+        const account = ctx.oidc.account;
+        if (!account || account.accountId !== session.accountId) {
+          return undefined;
+        }
+        if (!(await isLedgerSessionActive(ctx))) {
+          return undefined;
+        }
+      }
+      if (session?.accountId && !(await isAccessAllowed(ctx))) {
         return undefined;
       }
       const consent = (
@@ -330,7 +462,13 @@ export async function createOidcRuntime(
         ttlCache.get(client.clientId)?.idTokenTtlSeconds ??
         currentSettings.idTokenTtlSeconds,
       Interaction: () => currentSettings.interactionTtlSeconds,
-      Session: () => currentSettings.sessionAbsoluteSeconds,
+      Session: (_ctx, session) => {
+        const exp = (session as unknown as { exp?: unknown }).exp;
+        if (typeof exp === 'number' && Number.isFinite(exp)) {
+          return Math.max(1, exp - Math.floor(Date.now() / 1000));
+        }
+        return currentSettings.sessionAbsoluteSeconds;
+      },
     },
     features: {
       devInteractions: { enabled: false },
@@ -405,18 +543,75 @@ export async function createOidcRuntime(
 
   const provider = new Provider(issuer, setup);
   (provider as unknown as { proxy: boolean }).proxy = true;
-  await removeRefreshGrantTypeFromAdapters(provider);
 
-  provider.on('session.saved', (session) => {
-    if (!session.accountId) {
+  // Keep the literal issueRefreshToken: () => false runtime defense while the pinned v9 release
+  // additionally advertises the refresh_token grant type. Shape only the public Discovery
+  // documents (never token issuance) so P0 discovery stays limited to authorization_code.
+  provider.use(async (ctx, next) => {
+    await next();
+    if (ctx.method !== 'GET') {
       return;
     }
-    void recordProviderSessionSaved(pool, {
-      providerUid: session.uid,
-      userId: session.accountId,
-    }).catch((error: unknown) => {
+    if (
+      ctx.path !== '/.well-known/openid-configuration' &&
+      ctx.path !== '/.well-known/oauth-authorization-server'
+    ) {
+      return;
+    }
+    const body = ctx.body;
+    if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+      return;
+    }
+    const document = body as Record<string, unknown>;
+    if (Array.isArray(document.grant_types_supported)) {
+      document.grant_types_supported = document.grant_types_supported.filter(
+        (grantType) => grantType !== 'refresh_token',
+      );
+    }
+    if (Array.isArray(document.scopes_supported)) {
+      document.scopes_supported = document.scopes_supported.filter(
+        (scope) => scope !== 'offline_access',
+      );
+    }
+  });
+
+  provider.on('session.saved', (session) => {
+    const accountId = session.accountId;
+    if (!accountId) {
+      return;
+    }
+    const operation = (async () => {
+      const existing = await getUserSessionByProviderUid(pool, session.uid);
+      if (existing) {
+        const settings = await getSettings(pool);
+        if (!isUserSessionActive(existing, settings)) {
+          return;
+        }
+      } else {
+        const sessionModel = session as unknown as {
+          new?: unknown;
+          loginTs?: unknown;
+        };
+        const loginTs =
+          typeof sessionModel.loginTs === 'number'
+            ? sessionModel.loginTs
+            : session.authTime();
+        const isFreshLogin =
+          sessionModel.new === true ||
+          (typeof loginTs === 'number' &&
+            Math.floor(Date.now() / 1000) - loginTs <= 60);
+        if (!isFreshLogin) {
+          return;
+        }
+      }
+      await recordProviderSessionSaved(pool, {
+        providerUid: session.uid,
+        userId: accountId,
+      });
+    })().catch((error: unknown) => {
       logOidcFailure(config, 'session.saved', undefined, error);
     });
+    trackPending(provider, operation);
   });
 
   provider.on('authorization.success', (ctx) => {
@@ -424,9 +619,10 @@ export async function createOidcRuntime(
     if (!uid) {
       return;
     }
-    void touchUserSession(pool, uid).catch((error: unknown) => {
+    const operation = touchUserSession(pool, uid).catch((error: unknown) => {
       logOidcFailure(config, 'authorization.success', ctx, error);
     });
+    trackPending(provider, operation);
   });
 
   provider.on('grant.error', (ctx, error) => {

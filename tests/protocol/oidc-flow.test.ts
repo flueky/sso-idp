@@ -5,6 +5,7 @@ import * as oidcClient from 'openid-client';
 import type { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { listAudit, type AuditActor } from '../../src/modules/audit/service.js';
+import { setClientAssignments } from '../../src/modules/access/service.js';
 import { setUserStatus } from '../../src/modules/accounts/users.js';
 import { updateClient, type ClientRecord } from '../../src/modules/clients/service.js';
 import { updateSettings } from '../../src/modules/settings/service.js';
@@ -16,6 +17,7 @@ import {
   createInjectFetch,
   discoverOidcClient,
   makeAuthorizationUrl,
+  parseLoginForm,
   performLoginFlow,
   reservePort,
   seedClient,
@@ -480,6 +482,15 @@ describe('OIDC Authorization Code flow', () => {
       scope: 'openid',
       state: 'token-response',
     }).toString();
+    const refreshAttempt = await tokenRequest(
+      { grant_type: 'refresh_token', refresh_token: 'dummy-refresh-token' },
+      { authorization: basicAuth(client.client.clientId, client.rawSecret!) },
+    );
+    expect(refreshAttempt.status).toBe(400);
+    expect(typeof refreshAttempt.json.error).toBe('string');
+    expect(refreshAttempt.json.access_token).toBeUndefined();
+    expect(refreshAttempt.json.refresh_token).toBeUndefined();
+
     const tokenRes = await browser.request(tokenResponseType);
     expect(tokenRes.status).toBe(303);
     const tokenLocation = new URL(tokenRes.headers.get('location')!, baseUrl);
@@ -728,6 +739,253 @@ describe('OIDC Authorization Code flow', () => {
     expect(location.pathname).toMatch(/^\/interaction\//);
     expect(location.searchParams.get('code')).toBeNull();
     expect(ledger.provider_uid).toBeTruthy();
+  });
+
+  it('rejects existing-session reuse after client access is removed and denies re-login', async () => {
+    const { user, client, config } = await startConfidentialFlow();
+    const firstAuth = await startAuthorization(config);
+    const firstFlow = await performLoginFlow({
+      browser,
+      authorizationUrl: firstAuth.authorizationUrl,
+      redirectUri: callback.redirectUri,
+      email: user.email,
+      password: user.password,
+    });
+    asCompleted(firstFlow);
+    await waitForLedger(user.user.id);
+
+    const codesBefore = await pool.query<{ count: number }>(
+      `SELECT count(*)::int AS count FROM oidc_models WHERE model = 'AuthorizationCode'`,
+    );
+    await setClientAssignments(pool, client.client.id, [], systemActor);
+
+    const secondAuth = await startAuthorization(config);
+    const secondFlow = await performLoginFlow({
+      browser,
+      authorizationUrl: secondAuth.authorizationUrl,
+      redirectUri: callback.redirectUri,
+      email: user.email,
+      password: user.password,
+    });
+    expect(secondFlow.authResponse.status).toBe(303);
+    const authLocation = new URL(secondFlow.authResponse.headers.get('location')!, baseUrl);
+    expect(authLocation.pathname).toMatch(/^\/interaction\//);
+    expect(authLocation.searchParams.get('code')).toBeNull();
+    expect(secondFlow.loginPage).toBeDefined();
+    expect(secondFlow.status).toBe('denied');
+    expect(secondFlow.loginResponse?.status).toBe(403);
+    expect(secondFlow.loginResponse?.headers.get('location')).toBeNull();
+    expect(secondFlow.callbackUrl).toBeUndefined();
+
+    const codesAfter = await pool.query<{ count: number }>(
+      `SELECT count(*)::int AS count FROM oidc_models WHERE model = 'AuthorizationCode'`,
+    );
+    expect(codesAfter.rows[0]!.count).toBe(codesBefore.rows[0]!.count);
+
+    const audits = await listAudit(pool, { eventType: 'authorization.denied' });
+    expect(audits.total).toBeGreaterThanOrEqual(1);
+    expect(audits.items[0]?.actorId).toBe(user.user.id);
+    expect(audits.items[0]?.clientId).toBe(client.client.clientId);
+  });
+
+  it('requires re-login when the session ledger is idle-expired or absolutely expired', async () => {
+    const { user, config } = await startConfidentialFlow();
+    const firstAuth = await startAuthorization(config);
+    const firstFlow = await performLoginFlow({
+      browser,
+      authorizationUrl: firstAuth.authorizationUrl,
+      redirectUri: callback.redirectUri,
+      email: user.email,
+      password: user.password,
+    });
+    asCompleted(firstFlow);
+    const ledger1 = await waitForLedger(user.user.id);
+
+    await pool.query(
+      `UPDATE user_sessions
+          SET last_seen_at = now() - interval '1801 seconds',
+              absolute_expires_at = now() + interval '1 hour'
+        WHERE provider_uid = $1`,
+      [ledger1.provider_uid],
+    );
+
+    const idleAuth = await startAuthorization(config);
+    const idleRes = await browser.request(idleAuth.authorizationUrl);
+    expect(idleRes.status).toBe(303);
+    const idleLocation = new URL(idleRes.headers.get('location')!, baseUrl);
+    expect(idleLocation.pathname).toMatch(/^\/interaction\//);
+    expect(idleLocation.searchParams.get('code')).toBeNull();
+
+    const idleReloginAuth = await startAuthorization(config);
+    const idleFlow = await performLoginFlow({
+      browser,
+      authorizationUrl: idleReloginAuth.authorizationUrl,
+      redirectUri: callback.redirectUri,
+      email: user.email,
+      password: user.password,
+    });
+    const idleCompleted = asCompleted(idleFlow);
+    expect(idleCompleted.flow.loginPage).toBeDefined();
+    expect(idleCompleted.callbackUrl.searchParams.get('code')).toBeTruthy();
+    const ledger2 = await waitFor(async () => {
+      const result = await pool.query<SessionLedgerRow>(
+        `SELECT id, user_id, provider_uid, revoked_at
+           FROM user_sessions
+          WHERE user_id = $1 AND provider_uid <> $2
+          ORDER BY created_at DESC
+          LIMIT 1`,
+        [user.user.id, ledger1.provider_uid],
+      );
+      return result.rows[0] ?? null;
+    });
+    expect(ledger2.revoked_at).toBeNull();
+    const revokedOld = await pool.query<{ revoked_at: Date | null; revoke_reason: string | null }>(
+      `SELECT revoked_at, revoke_reason FROM user_sessions WHERE provider_uid = $1`,
+      [ledger1.provider_uid],
+    );
+    expect(revokedOld.rows[0]?.revoked_at).toBeTruthy();
+    expect(revokedOld.rows[0]?.revoke_reason).toBe('relogin');
+
+    await pool.query(
+      `UPDATE user_sessions
+          SET absolute_expires_at = now() - interval '1 second',
+              last_seen_at = now()
+        WHERE provider_uid = $1`,
+      [ledger2.provider_uid],
+    );
+    const absoluteAuth = await startAuthorization(config);
+    const absoluteRes = await browser.request(absoluteAuth.authorizationUrl);
+    expect(absoluteRes.status).toBe(303);
+    const absoluteLocation = new URL(absoluteRes.headers.get('location')!, baseUrl);
+    expect(absoluteLocation.pathname).toMatch(/^\/interaction\//);
+    expect(absoluteLocation.searchParams.get('code')).toBeNull();
+
+    const absoluteReloginAuth = await startAuthorization(config);
+    const absoluteFlow = await performLoginFlow({
+      browser,
+      authorizationUrl: absoluteReloginAuth.authorizationUrl,
+      redirectUri: callback.redirectUri,
+      email: user.email,
+      password: user.password,
+    });
+    const absoluteCompleted = asCompleted(absoluteFlow);
+    expect(absoluteCompleted.flow.loginPage).toBeDefined();
+    expect(absoluteCompleted.callbackUrl.searchParams.get('code')).toBeTruthy();
+    const ledger3 = await waitFor(async () => {
+      const result = await pool.query<SessionLedgerRow>(
+        `SELECT id, user_id, provider_uid, revoked_at
+           FROM user_sessions
+          WHERE user_id = $1
+            AND provider_uid NOT IN ($2, $3)
+          ORDER BY created_at DESC
+          LIMIT 1`,
+        [user.user.id, ledger1.provider_uid, ledger2.provider_uid],
+      );
+      return result.rows[0] ?? null;
+    });
+    expect(ledger3.provider_uid).not.toBe(ledger2.provider_uid);
+    expect(ledger3.revoked_at).toBeNull();
+  });
+
+  it('sends a disabled user with an existing session back to login instead of crashing', async () => {
+    const { user, config } = await startConfidentialFlow();
+    const firstAuth = await startAuthorization(config);
+    const firstFlow = await performLoginFlow({
+      browser,
+      authorizationUrl: firstAuth.authorizationUrl,
+      redirectUri: callback.redirectUri,
+      email: user.email,
+      password: user.password,
+    });
+    asCompleted(firstFlow);
+    await waitForLedger(user.user.id);
+
+    await setUserStatus(pool, user.user.id, 'disabled', systemActor);
+
+    const secondAuth = await startAuthorization(config);
+    const res = await browser.request(secondAuth.authorizationUrl);
+    expect(res.status).toBe(303);
+    const location = new URL(res.headers.get('location')!, baseUrl);
+    expect(location.pathname).toMatch(/^\/interaction\//);
+    expect(location.searchParams.get('code')).toBeNull();
+
+    const page = await browser.request(location);
+    expect(page.status).toBe(200);
+    const form = parseLoginForm(page.body);
+    const action = new URL(form.action, location);
+    const post = await browser.postForm(action, {
+      _csrf: form.csrf,
+      email: user.email,
+      password: user.password,
+    });
+    expect(post.status).toBe(401);
+    expect(post.headers.get('location')).toBeNull();
+    expect(post.body).toContain('登录失败，请检查邮箱和密码');
+  });
+
+  it('completes prompt=login with a different account without 404 or 500', async () => {
+    const userA = await seedUser(pool, { email: 'user-a@example.com', displayName: 'User A' });
+    const userB = await seedUser(pool, { email: 'user-b@example.com', displayName: 'User B' });
+    const seededClient = await seedClient(pool, ctx.encryptionKey, {
+      name: 'Dual Account Client',
+      clientType: 'web',
+      tokenEndpointAuthMethod: 'client_secret_basic',
+      redirectUris: [callback.redirectUri],
+      allowedScopes: ['openid', 'profile', 'email'],
+    });
+    const config = await discoverOidcClient({
+      issuer: baseUrl,
+      clientId: seededClient.client.clientId,
+      clientSecret: seededClient.rawSecret,
+      tokenEndpointAuthMethod: 'client_secret_basic',
+    });
+
+    const firstAuth = await startAuthorization(config);
+    const firstFlow = await performLoginFlow({
+      browser,
+      authorizationUrl: firstAuth.authorizationUrl,
+      redirectUri: callback.redirectUri,
+      email: userA.email,
+      password: userA.password,
+    });
+    asCompleted(firstFlow);
+    const ledgerA = await waitForLedger(userA.user.id);
+
+    const switchAuth = await startAuthorization(config, { prompt: 'login' });
+    const switchFlow = await performLoginFlow({
+      browser,
+      authorizationUrl: switchAuth.authorizationUrl,
+      redirectUri: callback.redirectUri,
+      email: userB.email,
+      password: userB.password,
+    });
+    const switchCompleted = asCompleted(switchFlow);
+    expect(switchCompleted.flow.loginPage).toBeDefined();
+    expect(switchCompleted.callbackUrl.searchParams.get('code')).toBeTruthy();
+    expect(switchCompleted.callbackUrl.searchParams.get('state')).toBe(switchAuth.state);
+
+    const ledgerB = await waitForLedger(userB.user.id);
+    expect(ledgerB.provider_uid).not.toBe(ledgerA.provider_uid);
+    const oldLedger = await pool.query<{ revoked_at: Date | null; revoke_reason: string | null }>(
+      `SELECT revoked_at, revoke_reason FROM user_sessions WHERE provider_uid = $1`,
+      [ledgerA.provider_uid],
+    );
+    expect(oldLedger.rows[0]?.revoked_at).toBeTruthy();
+    expect(oldLedger.rows[0]?.revoke_reason).toBe('relogin');
+
+    const tokens = await oidcClient.authorizationCodeGrant(config, switchCompleted.callbackUrl, {
+      pkceCodeVerifier: switchAuth.codeVerifier,
+      expectedState: switchAuth.state,
+      expectedNonce: switchAuth.nonce,
+    });
+    const claims = decodeJwt(tokens.id_token!);
+    expect(claims.sub).toBe(userB.user.id);
+    expect(claims.name).toBe('User B');
+    const userinfo = await browser.request(`${baseUrl}/userinfo`, {
+      headers: { authorization: `Bearer ${tokens.access_token}` },
+    });
+    expect(userinfo.status).toBe(200);
+    expect(JSON.parse(userinfo.body)).toMatchObject({ sub: userB.user.id, name: 'User B' });
   });
 
   it('honors per-client token TTL overrides, invalidates client cache, and reloads settings', async () => {

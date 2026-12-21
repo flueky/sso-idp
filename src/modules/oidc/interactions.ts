@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { Interaction } from 'oidc-provider';
 import type { Pool } from 'pg';
 import type { AppConfig } from '../../config.js';
 import { authenticateUser } from '../accounts/authenticate.js';
@@ -6,6 +7,7 @@ import { writeAudit } from '../audit/service.js';
 import { canUserAccessClient } from '../access/service.js';
 import { getClientByOauthClientId } from '../clients/service.js';
 import { deriveKey } from '../keys/keyring.js';
+import { revokeSessionByUid } from '../sessions/user-sessions.js';
 import {
   CSRF_COOKIE_NAME,
   CSRF_FIELD_NAME,
@@ -126,6 +128,7 @@ export function registerInteractionRoutes(
     uid: string;
     params: Record<string, unknown>;
     clientName: string;
+    providerInteraction: Interaction;
   } | null> => {
     const requestedUid = (request.params as { uid?: unknown }).uid;
     if (typeof requestedUid !== 'string' || requestedUid.length === 0) {
@@ -152,6 +155,7 @@ export function registerInteractionRoutes(
         uid: interaction.uid,
         params,
         clientName: client?.name ?? '应用',
+        providerInteraction: interaction,
       };
     } catch (error) {
       request.log.warn(
@@ -273,6 +277,23 @@ export function registerInteractionRoutes(
       reply.header('referrer-policy', 'no-referrer');
       reply.type('text/html; charset=utf-8');
       return reply.code(403).send(renderDeniedPage(interaction.clientName));
+    }
+
+    // A fresh authentication always starts a new provider session: end any prior session
+    // snapshot carried by this interaction (including account switches and re-login after the
+    // session ledger expired) so resume cannot reuse stale session state.
+    const previousSessionUid = interaction.providerInteraction.session?.uid;
+    if (typeof previousSessionUid === 'string' && previousSessionUid.length > 0) {
+      interaction.providerInteraction.session = undefined;
+      const remainingTtl = Math.max(
+        1,
+        interaction.providerInteraction.exp - Math.floor(Date.now() / 1000),
+      );
+      await interaction.providerInteraction.save(remainingTtl);
+      await revokeSessionByUid(pool, previousSessionUid, 'relogin', {
+        type: 'system',
+        id: null,
+      });
     }
 
     try {
