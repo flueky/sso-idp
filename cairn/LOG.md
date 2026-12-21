@@ -2,6 +2,12 @@
 
 本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
 
+## 2026-12-21 · 完成 P0 Task 12：OIDC Provider、JWT Access Token、自建 UserInfo 与登录交互
+
+- 新增 `src/modules/oidc/provider.ts`/`interactions.ts`/`userinfo.ts`/`claims.ts`、`src/modules/web/csrf.ts`、`src/templates/login.ejs`、`src/public/app.css`；`src/app.ts` 用 middie 按路径分发 provider 回调并接入 ETA/静态资源/表单 Cookie，`src/server.ts` 启动接入密钥激活、runtime 与路由。
+- 实现资源指示器默认 UserInfo 资源签发 RS256 JWT Access Token（`extraTokenClaims` 写 `sid=provider 会话 uid`）；自建 `/userinfo` 按 `kid` 验签并校验 active 用户、`openid` scope 与账本有效会话，支持公共客户端精确 Origin CORS；登录交互保留 login、去除 consent，CSRF/Cookie 属性、403 无权限页与 `authorization.denied` 审计齐备。
+- v9 实测结论（parse/consent grant、refresh_token 宣告、Host 派生 URL、`Client.cacheClear` 缺失、fragment 错误、openid-client token_type 规范化）记入 `cairn/oidc-provider-integration.md`；新增 24 项定向测试，完整 25 文件 211/211 测试、`typecheck`、`lint` 通过；详见 `.superpowers/sdd/2026-12-20-sso-idp-p0/task-12-report.md`。
+
 ## 2026-12-21 · 修复 Task 11 审阅问题：访问分配的 UUID 规范化与并发锁
 
 - `setClientAssignments` 的 group/user 存在性校验改为 `WHERE id = ANY($1::uuid[])` 并使用 `FOR KEY SHARE` 行锁，与 `deleteGroup` 的 `FOR UPDATE` 串行化，避免提交指向已删除分组的残留分配；恢复主键索引使用。
