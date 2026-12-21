@@ -2,6 +2,12 @@
 
 本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
 
+## 2026-12-21 · P0 本地合并到 main
+
+- 分支 `2026-12-20-sso-idp-p0`（含 Python 互操作补验提交 `36bf7b6`）已本地合并到 `main`，merge commit `e117cce`；未推送远端。
+- 合并前验证：`npm test` 315/315、typecheck/lint、E2E 2/2、Node 互操作退出码 0、Python 互操作退出码 0（Python 3.14.11 / Authlib 1.9.12）。
+- 详见 `docs/验收对照.md`、`cairn/ROADMAP.md`。
+
 ## 2026-12-21 · Python 互操作补验通过
 
 - 环境确认：Python 3.14.11 + requests 2.34.2 + Authlib 1.9.12；`tests/interop/python/test_oidc_flow.py` 首次运行暴露 Authlib 1.9 `JWTClaims.validate()` 不接受 `iss`/`aud` 参数。
