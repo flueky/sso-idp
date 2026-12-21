@@ -2,6 +2,13 @@
 
 本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
 
+## 2026-12-21 · 完成 P0 Task 11：分组、应用访问分配与判定
+
+- 新增 `src/modules/groups/service.ts`：`Group`、`createGroup`/`updateGroup`/`deleteGroup`/`listGroups`/`getGroupWithMembers`/`addGroupMember`/`removeGroupMember`；名称 trim+非空+无控制字符校验，重名抛 `GroupConflictError`，重复成员抛 `GroupMemberConflictError`，不存在抛 `GroupNotFoundError`/`GroupMemberNotFoundError`；删除同事务级联成员并清理指向该分组的 `application_assignments`（`subject_type='group'`）；成员列表过滤软删除用户。
+- 新增 `src/modules/access/service.ts`：`AssignmentInput`、`setClientAssignments`（事务内校验 group/user 存在、旧分配全量替换、输入去重、`all` 的 `subject_id=''`、记录 `created_by_admin_id`）、`listClientAssignments`、`canUserAccessClient`（单条 SQL 同时校验用户 active 未删除、客户端 active、`all`/直接用户/所属分组匹配，默认 false）。
+- 审计事件 `group.created|updated|deleted|member_added|member_removed`、`client.assignments_updated`（metadata 含 `{ count }`，白名单已覆盖无需扩展）。
+- 新增 15 项集成测试（groups 7 + access 8）；完整 21 文件 185/185 测试、`npm run typecheck`、`npm run lint` 通过；详见 `.superpowers/sdd/2026-12-20-sso-idp-p0/task-11-report.md`。
+
 ## 2026-12-21 · 完成 P0 Task 10：客户端登记、secret 加密轮换与 Provider 元数据
 
 - 新增 `src/modules/clients/service.ts`：`ClientType`/`Scope`/`ClientRecord`/`ProviderClientLoad`；`createClient`、`getClientByDbId`、`getClientByOauthClientId`、`listClients`、`updateClient`、`rotateClientSecret`、`setClientStatus`、`deleteClient`、`loadProviderClient`；参数化 SQL 与事务。
