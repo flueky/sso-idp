@@ -2,6 +2,13 @@
 
 本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
 
+## 2026-12-21 · 完成 P0 Task 13：用户激活、密码重置与 /account 自助门户
+
+- 新增 `src/modules/sessions/portal-sessions.ts`（独立门户会话账本：只存 SHA-256、空闲 1800s/绝对 28800s、active 用户校验、`portal.session.created|revoked` 审计）与 `src/modules/web/urls.ts`（供 Task 14/15 复用的激活/重置 URL 辅助）。
+- 新增 `src/modules/web/account.ts` 与 4 个 ETA 模板：激活/重置、登录、账户中心；状态变更全部 POST + CSRF 且输出自动转义；改密与重置均撤销 SSO 会话及门户会话（改密保留当前门户会话），单会话撤销严格限定本人账本。
+- `src/app.ts` 在插件装配块内接入账户路由，`server.ts` 无需改动；Fastify async handler 返回未发送 Reply 会挂起请求的教训见 `cairn/fastify-web-routes.md`。
+- 新增 16 项定向测试；完整 27 文件 231/231 测试、`typecheck`、`lint` 通过；详见 `.superpowers/sdd/2026-12-20-sso-idp-p0/task-13-report.md`。
+
 ## 2026-12-21 · 修复 Task 12 审阅问题：SSO 会话复用校验、绝对 TTL、切换账号与 Discovery 整形
 
 - 在 login interaction policy 新增平台 check：复用已有 SSO 会话时校验账号可解析、账本会话 active（空闲/绝对超时）及客户端访问授权；`loadExistingGrant` 同样前置校验，失效时不触碰/保存 Session 与 Grant，避免 `session.saved` 刷新过期账本。`session.saved` 监听跳过非 active 账本，并仅对 fresh login（`new` 或 loginTs≤60s）在账本缺失时建档。

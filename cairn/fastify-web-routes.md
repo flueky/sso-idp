@@ -1,0 +1,27 @@
+---
+type: project_topic
+status: active
+summary: "Fastify 服务端渲染路由的装配顺序、CSRF 双重提交与 Reply 发送约束。"
+tags: [fastify, web, csrf, pitfalls]
+contains: [decision, lesson]
+created: "2026-12-21"
+updated: "2026-12-21"
+related: [ROADMAP.md]
+authoring_mode: ai_generated
+---
+
+# Fastify Web 路由约定（Task 12/13）
+
+来源：`.superpowers/sdd/2026-12-20-sso-idp-p0/task-12-report.md`、`.superpowers/sdd/2026-12-20-sso-idp-p0/task-13-report.md`。
+
+## Current Conclusions
+
+- 交互、UserInfo、账户路由统一在 `src/app.ts` 的 `runtime && pool` 装配块内注册：先注册 `@fastify/cookie`、`@fastify/formbody`、`@fastify/view`（ETA 模板根 `src/templates`）、`@fastify/static`、`@fastify/middie`，再注册业务路由。`src/server.ts` 只负责把 config/pool/runtime 传给 `buildApp`，不应二次注册，否则重复路由报错。
+- 所有状态变更表单沿用 `createCsrf`/`verifyCsrf` 双提交方案，签名密钥为 `deriveKey(appMasterKey, 'cookie-signing')`，Cookie `sso_csrf`（Path=/、HttpOnly、SameSite=Lax、https issuer 加 Secure），字段名 `_csrf`。
+- 门户、管理员、provider SSO 三套会话分别落 `portal_sessions`/`admin_sessions`/`user_sessions` 及各自 Cookie，互不复用；原始令牌只经 Cookie 返回一次，DB 只存 SHA-256。
+- 模板用 ETA `<%= %>` 自动 HTML 转义；鉴权/业务错误统一文案，不泄漏账号存在性；审计 metadata 只用白名单键。
+
+## Lessons
+
+- **async handler 必须发送 Reply**：仅调用 `reply.code(303).header('location', ...)` 后 `return reply` 而不 `.send()`，Fastify 不会结束响应，请求挂起并在测试里表现为 15s 超时（Task 13 三个用例因此失败）。分支退出前必须 `.send()`，或返回 `reply.send()` / `reply.view()`。
+- **测试断言要与简报边界一致**：简报规定门户会话只要求用户 active 且未删除；额外断言“锁定用户失效”会与实现契约不符。应按契约删减断言，而不是反向扩大实现范围。
