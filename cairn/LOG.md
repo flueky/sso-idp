@@ -2,6 +2,18 @@
 
 本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
 
+## 2026-12-21 · Python 互操作补验通过
+
+- 环境确认：Python 3.14.11 + requests 2.34.2 + Authlib 1.9.12；`tests/interop/python/test_oidc_flow.py` 首次运行暴露 Authlib 1.9 `JWTClaims.validate()` 不接受 `iss`/`aud` 参数。
+- 修复：改用 `claims_options` 校验 `iss`/`aud`/`exp`，保留 `nonce` 校验；重新运行退出码 0，输出 `test:interop (python) OK — discovery/authorize/login/PKCE/token/JWKS/userinfo`。
+- 更新 `docs/验收对照.md`：§12.1 至少 2 种语言客户端改为 Node + Python **PASS**，Python 环境限制待办已消除。
+
+## 2026-12-21 · P0 实施完成并通过最终整分支审阅
+
+- 19 个任务全部完成；最终审阅提出的 UserInfo 严格 audience、CSRF 专用密钥、有界 `x-request-id` 已修复并复审 clean。
+- 验证：`npm test` 315/315、`typecheck`/`lint`/`build`、`test:e2e` 2/2、`test:interop` 退出码 0、`npm audit --audit-level=high` 0 漏洞；Python 互操作因无解释器未执行，仍为验收待办。
+- 交付入口：`docs/验收对照.md`、`docs/运行维护.md`、`docs/superpowers/specs/2026-12-20-sso-idp-design.md`、`docs/superpowers/plans/2026-12-20-sso-idp-p0.md`；分支与后续待办见 `cairn/ROADMAP.md`。
+
 ## 2026-12-21 · 最终整分支审阅修复波（Controller Ruling）
 
 - UserInfo 严格 audience：`aud` 与 `client_id` 必须同时存在且相等，解码出的 audience 作为 `jwtVerify` 的 `audience`，并确认 client 仍 active；新增 7 项聚焦测试。

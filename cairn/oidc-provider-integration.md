@@ -23,7 +23,7 @@ authoring_mode: ai_generated
 - 每次成功登录若交互带旧 `session` 快照，先清空 `interaction.session` 并 `revokeSessionByUid(oldUid,'relogin')`，让 resume 建立全新 provider uid 与账本（同时避开 `/session/end/confirm` 分支）。
 - `ttl.Session` 使用 provider Session 已存 `exp` 返回剩余秒数：首次保存为完整绝对时长，后续保存不滑动；`session.saved` 监听器对非 active 账本不刷新 `last_seen_at`，账本缺失时仅在 fresh login 建档。
 - 关闭所有 P1 特性（含默认开启的 `devInteractions`、`dPoP`、`rpInitiatedLogout`、`pushedAuthorizationRequests`、`userinfo`）并显式设置 `features` 布尔对象，才能满足 Discovery 只声明 P0。
-- UserInfo 自建：`jose` 按 `kid` 从 `getPublicJwks` 取公钥验 RS256，随后校验 `iss`/`exp`/`scope` 含 `openid`/`sub`、用户 active、`sid` 对应账本会话 active；CORS 只对 active 公共客户端已登记 redirect URI 的精确 Origin 返回。
+- UserInfo 自建：`jose` 按 `kid` 从 `getPublicJwks` 取公钥验 RS256，随后校验 `iss`/`exp`/`scope` 含 `openid`/`sub`、用户 active、`sid` 对应账本会话 active；严格校验 `aud` 与 `client_id` 同时存在且相等，并把 aud 作为 `jwtVerify` 的期望 audience、确认客户端仍 active；CORS 只对 active 公共客户端已登记 redirect URI 的精确 Origin 返回。
 
 ## Lessons
 

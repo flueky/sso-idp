@@ -137,8 +137,16 @@ def main() -> int:
     jwks_response = session.get(metadata["jwks_uri"], timeout=15)
     jwks_response.raise_for_status()
     jwks = jwks_response.json()
-    claims = jwt.decode(tokens["id_token"], jwks)
-    claims.validate(iss=issuer, aud=client_id)
+    claims = jwt.decode(
+        tokens["id_token"],
+        jwks,
+        claims_options={
+            "iss": {"essential": True, "value": issuer},
+            "aud": {"essential": True, "value": client_id},
+            "exp": {"essential": True},
+        },
+    )
+    claims.validate()
     if claims.get("nonce") != nonce:
         raise RuntimeError("ID Token nonce mismatch")
 
