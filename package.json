@@ -12,6 +12,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",
     "admin:init": "node dist/cli/admin-init.js",
+    "db:migrate": "node dist/cli/migrate.js",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "typecheck": "tsc --noEmit",

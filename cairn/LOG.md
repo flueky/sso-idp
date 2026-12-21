@@ -2,6 +2,14 @@
 
 本文件按时间倒序记录实质性进展——最新条目置顶，紧接本行之下。每条保持简短——只写摘要和指针；结论沉淀到 `cairn/<topic>.md`。
 
+## 2026-12-21 · 完成 P0 Task 17：容器化、迁移 CLI、备份恢复与运维文档
+
+- 新增 `src/cli/migrate.ts` 与 `db:migrate` 脚本；`Dockerfile`（多阶段、非 root、HEALTHCHECK `/health/ready`）、`.dockerignore`、`compose.yaml`（app + postgres，8080/5432 与测试 5433 错开，先迁移后启动，不预置管理员/密钥）。
+- 新增 `scripts/backup.sh` / `scripts/restore.sh`（UTC 时间戳、`--confirm` 防误恢复、`pg_dump -Fc` / `pg_restore --clean --if-exists`）；更新 `.env.example`、`README.md`、`docs/运行维护.md`。
+- 验证：`bash -n`、 `docker compose config`、`npm run build`/`typecheck`/`lint` 通过；`TEST_DATABASE_URL=... npm test` 287/287 通过；`docker build -t sso-idp:p0 .` 成功。临时库冒烟：迁移两次幂等、`admin:init`、备份 49KB 非空、无 `--confirm` 被拒/有 `--confirm` 恢复成功并核对 `users`/`admin_users`；镜像启动后 `/health/live`、`/health/ready`、`/assets/app.css` 均 200。
+- 环境限制记录：Dockerfile 的 `# syntax=docker/dockerfile:1` 会触发受限的外部前端镜像拉取，移除后构建成功；PowerShell 下 `npm.ps1` 被执行策略拦截，改用 `npm.cmd`。
+- 详见 `.superpowers/sdd/2026-12-20-sso-idp-p0/task-17-report.md`。
+
 ## 2026-12-21 · 修复 Task 16 审阅 Important：非法 datetime-local 输入返回 500
 
 - 审计列表 `dateFilter` 在格式校验之外追加 `new Date(value).getTime()` 有效性检查；`2026-13-45T99:99` 等通过正则但无效的时间在路由层返回 400，不再把 Invalid Date 传给 pg。
